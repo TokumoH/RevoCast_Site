@@ -37,6 +37,7 @@ async function createWithProjects(result: { current: ReturnType<typeof import(".
 beforeEach(() => {
   localStorage.clear()
   vi.stubGlobal("crypto", webcrypto)
+  vi.spyOn(console, "warn").mockImplementation(() => {}) // avisos de recuperação esperados não poluem a saída
 })
 
 describe("useVotings: votação e projetos", () => {
@@ -167,14 +168,33 @@ describe("useVotings: dado corrompido não apaga a apuração", () => {
     expect(saved.usedCodes).toEqual([used()])
   })
 
-  it("guarda uma cópia do dado original antes de descartar qualquer parte", async () => {
+  it("guarda uma cópia (o descartado e os códigos) antes de gravar a versão limpa", async () => {
     stubHashes()
-    const raw = JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] })
-    localStorage.setItem(STORAGE_KEY, raw)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] }))
     await setup()
     const backups = Object.keys(localStorage).filter((k) => k.startsWith(`${STORAGE_KEY}:backup:`))
     expect(backups).toHaveLength(1)
-    expect(localStorage.getItem(backups[0])).toBe(raw)
+    expect(JSON.parse(localStorage.getItem(backups[0])!)).toMatchObject({
+      usedCodes: [used()],
+      discarded: { votings: [], projects: [{ votingId: "ruim", project: { id: 2, name: "C", votes: -1 } }] },
+    })
+  })
+
+  it("mantém só as 3 cópias mais recentes", async () => {
+    stubHashes()
+    for (const t of ["2026-11-01", "2026-11-02", "2026-11-03"]) localStorage.setItem(`${STORAGE_KEY}:backup:${t}T00:00:00.000Z`, "velha")
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [brokenVoting], usedCodes: [] }))
+    await setup()
+    const backups = Object.keys(localStorage).filter((k) => k.startsWith(`${STORAGE_KEY}:backup:`)).sort()
+    expect(backups).toHaveLength(3)
+    expect(backups[0]).toContain("2026-11-02")
+  })
+
+  it("usedCodes fora de lista: códigos recuperados do texto continuam bloqueados", async () => {
+    stubHashes()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting], usedCodes: used() }))
+    const { result } = await setup()
+    await expect(result.current.vote("boa", 1, "RV-WXYZ-6789")).rejects.toThrow("já foi utilizado")
   })
 
   it("JSON quebrado: guarda cópia e recupera os códigos usados (hashes) do texto", async () => {
@@ -192,7 +212,6 @@ describe("useVotings: dado corrompido não apaga a apuração", () => {
   it("recarregar a página não cria uma cópia nova a cada vez (a versão limpa é gravada na primeira leitura)", async () => {
     stubHashes()
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] }))
-    vi.spyOn(console, "warn").mockImplementation(() => {})
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       vi.setSystemTime(new Date("2026-11-26T10:00:00Z"))
@@ -214,7 +233,6 @@ describe("useVotings: dado corrompido não apaga a apuração", () => {
       if (key.includes(":backup:")) throw new DOMException("cheio", "QuotaExceededError")
       return setItem.call(this, key, value)
     })
-    vi.spyOn(console, "warn").mockImplementation(() => {})
     const { result } = await setup()
     expect(localStorage.getItem(STORAGE_KEY)).toBe(raw)
     expect(result.current.votings.map((v) => v.id)).toEqual(["boa", "ruim"])
@@ -239,9 +257,26 @@ describe("useVotings: dados salvos", () => {
     await expect(result.current.vote(result.current.votings[0].id, 1, "RV-ABCD-2345")).rejects.toThrow("já foi utilizado")
   })
 
-  it("ignora dados corrompidos e começa vazio", async () => {
+  it("texto ilegível sem hashes: começa sem votações (com cópia do texto)", async () => {
     stubHashes()
     localStorage.setItem(STORAGE_KEY, "{isto não é json")
+    const { result } = await setup()
+    expect(result.current.votings).toEqual([])
+    expect(Object.values({ ...localStorage })).toContain("{isto não é json")
+  })
+
+  it("migração da chave antiga é gravada na chave nova (a antiga continua)", async () => {
+    stubHashes()
+    const legacy = JSON.stringify({ projects: [{ id: 1, name: "Robô", image: "", votes: 3 }], usedCodes: [] })
+    localStorage.setItem(LEGACY_KEY, legacy)
+    await setup()
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).votings[0]).toMatchObject({ title: "Votação anterior" })
+    expect(localStorage.getItem(LEGACY_KEY)).toBe(legacy)
+  })
+
+  it("armazenamento bloqueado: a página abre vazia em vez de quebrar", async () => {
+    stubHashes()
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("bloqueado", "SecurityError") })
     const { result } = await setup()
     expect(result.current.votings).toEqual([])
   })
@@ -256,5 +291,48 @@ describe("useVotings: dados salvos", () => {
     const { result } = await setup()
     expect(result.current.votings[0]).toMatchObject({ id: "v1", projects: [{ votes: 4 }] })
     await expect(result.current.vote("v1", 1, "RV-WXYZ-6789")).rejects.toThrow("já foi utilizado")
+  })
+})
+
+describe("useVotings: duas abas abertas", () => {
+  const voteIn = (store: { usedCodes: string[]; votings: unknown[] }, code: string) => ({ ...store, usedCodes: [...store.usedCodes, hashLikeGenerator(code)] })
+
+  it("código usado em outra aba (já salvo) é recusado aqui, mesmo sem esta aba saber", async () => {
+    stubHashes()
+    const { result } = await setup()
+    const id = await createWithProjects(result, "Feira", 1)
+    // Outra aba votou com RV-WXYZ-6789 e gravou; esta aba ainda não recebeu o evento.
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(voteIn(saved, "RV-WXYZ-6789")))
+    await expect(result.current.vote(id, 1, "RV-WXYZ-6789")).rejects.toThrow("já foi utilizado")
+  })
+
+  it("gravar nesta aba não apaga códigos que outra aba gravou", async () => {
+    stubHashes()
+    const { result } = await setup()
+    await createWithProjects(result, "Feira", 1)
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(voteIn(saved, "RV-WXYZ-6789")))
+    act(() => { result.current.createVoting("Outra") })
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).usedCodes).toContain(hashLikeGenerator("RV-WXYZ-6789"))
+  })
+
+  it("voto parte do que está salvo: o voto da outra aba não some", async () => {
+    stubHashes()
+    const { result } = await setup()
+    const id = await createWithProjects(result, "Feira", 1)
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
+    saved.votings[0].projects[0].votes = 1 // outra aba votou
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(voteIn(saved, "RV-WXYZ-6789")))
+    await act(() => result.current.vote(id, 1, "RV-ABCD-2345"))
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).votings[0].projects[0].votes).toBe(2)
+  })
+
+  it("evento storage de outra aba atualiza a tela", async () => {
+    stubHashes()
+    const { result } = await setup()
+    const newValue = JSON.stringify({ usedCodes: [], votings: [{ id: "x", title: "Vinda da outra aba", createdAt: 1, projects: [] }] })
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue })) })
+    expect(result.current.votings.map((v) => v.title)).toEqual(["Vinda da outra aba"])
   })
 })

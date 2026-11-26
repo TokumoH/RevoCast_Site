@@ -284,11 +284,17 @@ Os nomes, imagens, contagens de votos e códigos consumidos ficam salvos no nave
 Esta é uma barreira simples contra a reutilização acidental de códigos, não um sistema antifraude robusto. Como a validação acontece no navegador e os resultados ficam no armazenamento local, alguém com conhecimento técnico e acesso ao computador pode alterar os dados do navegador; limpar os dados do site também apagará a apuração. Os hashes evitam publicar os códigos em texto puro, mas não transformam o site em uma votação inviolável. Para uma competição informal de feira, com a organização controlando a distribuição dos códigos e mantendo o computador sob supervisão, essa solução evita a infraestrutura adicional.
 
 **Dados salvos com problema:** se uma parte do que o navegador guardou estiver corrompida (por exemplo, um projeto com
-votos inválidos ou uma gravação interrompida), o site descarta só a parte inválida e mantém as outras votações e a
-lista de códigos já usados. Antes de gravar a versão limpa, guarda uma cópia do texto original numa chave
-`revocast:voting:sessions:v2:backup:<data>` do `localStorage` (para recuperar à mão pelas ferramentas do navegador) e
-avisa no console. Se o texto inteiro estiver ilegível, os códigos já usados são recuperados dele, e eles continuam
-bloqueados.
+votos inválidos, um campo com formato errado ou uma gravação interrompida), o site descarta só a parte inválida e
+mantém as outras votações e a lista de códigos já usados; quando o texto foge do formato, os códigos já usados são
+recuperados dele e continuam bloqueados. Antes de gravar a versão limpa, guarda uma cópia de segurança numa chave
+`revocast:voting:sessions:v2:backup:<data>` do `localStorage` (com o que foi descartado e os códigos usados; o texto
+inteiro só quando estiver ilegível) e avisa no console. Ficam as 3 cópias mais recentes. Se não houver espaço nem para
+a cópia, o original não é tocado ao abrir a página, mas a próxima ação da organização grava a versão limpa por cima.
+
+**Duas abas:** com a página de votação aberta em mais de uma aba, cada aba se atualiza quando outra grava, e um código
+usado numa aba é recusado na outra (os códigos usados nunca são apagados ao gravar). Ainda assim, use uma aba só
+durante a feira: duas ações no mesmo instante em abas diferentes podem fazer uma alteração se perder (inclusive a
+contagem de um voto); o código usado continua bloqueado mesmo nesse caso.
 
 ## Página Equipe
 

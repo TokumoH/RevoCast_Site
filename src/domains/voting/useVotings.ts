@@ -1,13 +1,14 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { Project, Voting } from "./model"
 import { votingLimits } from "./data"
-import { BACKUP_PREFIX, LEGACY_STORAGE_KEY, parseVotingStore, STORAGE_KEY, type VotingStore } from "./votingStore"
+import { BACKUP_PREFIX, backupContent, LEGACY_STORAGE_KEY, MAX_BACKUPS, mergeCodes, parseVotingStore, serializeStore, STORAGE_KEY, type VotingStore } from "./votingStore"
 
 let validHashesPromise: Promise<Set<string>> | null = null
 
 /**
- * Lê o que está salvo. Se algo for descartado (item inválido ou texto corrompido), guarda antes uma cópia do texto
- * original em `${BACKUP_PREFIX}<data>`, para a organização poder recuperar à mão; depois grava o resultado limpo.
+ * Lê o que está salvo. Se algo for descartado ou o texto fugir do formato, guarda antes uma cópia de segurança em
+ * `${BACKUP_PREFIX}<data>` (só o descartado e os códigos; o texto inteiro quando estiver ilegível), mantém as
+ * MAX_BACKUPS mais recentes e avisa no console; depois grava a versão limpa (uma vez só, não a cada recarga).
  */
 function readStore(): VotingStore {
   let current: string | null = null
@@ -18,20 +19,23 @@ function readStore(): VotingStore {
   } catch {
     return { votings: [], usedCodes: [] } // armazenamento bloqueado (ex.: modo privado restrito): nada a ler nem a apagar
   }
-  const { store, migrated, needsBackup, dropped } = parseVotingStore(current, legacy, makeId, Date.now())
+  const now = Date.now()
+  const read = parseVotingStore(current, legacy, makeId, now)
+  const { store, migrated, needsBackup, discarded } = read
   if (needsBackup && current) {
     try {
-      localStorage.setItem(`${BACKUP_PREFIX}${new Date().toISOString()}`, current)
+      localStorage.setItem(`${BACKUP_PREFIX}${new Date(now).toISOString()}`, backupContent(current, read, now))
+      pruneBackups()
     } catch {
-      // Sem espaço para a cópia: segue sem gravar por cima agora; o dado original só é substituído na próxima ação.
+      // Sem espaço para a cópia: não grava por cima agora; o original só é substituído na próxima ação.
       console.warn("[votação] dados salvos com problemas e sem espaço para cópia de segurança; o original continua na chave atual até a próxima gravação.")
       return store
     }
-    console.warn(`[votação] dados salvos com problemas: ${dropped.votings} votação(ões) e ${dropped.projects} projeto(s) inválidos descartados${dropped.corrupt ? " (texto corrompido; códigos usados recuperados)" : ""}. Cópia do original em ${BACKUP_PREFIX}…`)
+    console.warn(`[votação] dados salvos com problemas: ${discarded.votings.length} votação(ões) e ${discarded.projects.length} projeto(s) inválidos descartados${read.corrupt ? " (texto fora do formato; códigos usados recuperados do texto)" : ""}. Cópia em ${BACKUP_PREFIX}…`)
   }
   if (migrated || needsBackup) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+      localStorage.setItem(STORAGE_KEY, serializeStore(store))
     } catch {
       // Sem espaço: a próxima ação tenta de novo (persistStore avisa o usuário).
     }
@@ -39,11 +43,27 @@ function readStore(): VotingStore {
   return store
 }
 
+/** Mantém só as MAX_BACKUPS cópias mais recentes (o nome termina com a data ISO, então a ordem alfabética é a do tempo). */
+function pruneBackups() {
+  const keys = Object.keys(localStorage).filter((key) => key.startsWith(BACKUP_PREFIX)).sort()
+  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_BACKUPS))) localStorage.removeItem(key)
+}
+
+/** O que está salvo agora (outra aba pode ter gravado depois da última leitura desta). null se não houver ou falhar. */
+function readSaved(): VotingStore | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    return raw ? parseVotingStore(raw, null, makeId, Date.now()).store : null
+  } catch {
+    return null
+  }
+}
+
 function persistStore(store: VotingStore) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+    localStorage.setItem(STORAGE_KEY, serializeStore(store))
   } catch {
-    throw new Error("Não foi possível salvar os dados neste navegador. Libere espaço ou reduza o tamanho das imagens dos projetos.")
+    throw new Error(`Não foi possível salvar os dados neste navegador. Libere espaço ou reduza o tamanho das imagens dos projetos (as cópias de segurança em "${BACKUP_PREFIX}…" também ocupam espaço).`)
   }
 }
 
@@ -80,10 +100,25 @@ export function useVotings() {
   const votings = store.votings
 
   const commit = useCallback((next: VotingStore) => {
+    // Códigos usados gravados por outra aba nunca são apagados: une com o que está salvo antes de gravar.
+    const saved = readSaved()
+    const merged = saved ? { ...next, usedCodes: mergeCodes(saved.usedCodes, next.usedCodes) } : next
     // Persistir antes de atualizar a interface para não mostrar alterações que não foram salvas.
-    persistStore(next)
-    storeRef.current = next
-    setStore(next)
+    persistStore(merged)
+    storeRef.current = merged
+    setStore(merged)
+  }, [])
+
+  // Outra aba gravou: atualiza esta, para a próxima ação partir do estado mais recente.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return
+      const next = parseVotingStore(event.newValue, null, makeId, Date.now()).store
+      storeRef.current = next
+      setStore(next)
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
   }, [])
 
   const createVoting = useCallback((title: string) => {
@@ -159,7 +194,8 @@ export function useVotings() {
       const validHashes = await getValidHashes()
       if (!validHashes.has(codeHash)) throw new Error("Código inválido. Confira os caracteres e tente novamente.")
 
-      const currentStore = storeRef.current
+      // Parte do que está salvo (outra aba pode ter votado há pouco), não só do que esta aba viu.
+      const currentStore = readSaved() ?? storeRef.current
       const currentVoting = currentStore.votings.find((voting) => voting.id === votingId)
       if (!currentVoting) throw new Error("Votação não encontrada. Volte à lista e entre novamente.")
       if (!currentVoting.projects.some((project) => project.id === projectId)) throw new Error("Projeto não encontrado. Atualize a página e tente novamente.")
