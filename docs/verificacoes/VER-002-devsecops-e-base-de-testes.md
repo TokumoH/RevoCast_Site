@@ -297,9 +297,8 @@ Histórico real do repositório varrido uma vez (158 blocos de diff de todos os 
 
 ## Riscos
 
-- **`pre-push` reprova hoje no `typecheck`**, por causa de `useProjects.ts`; a remoção foi bloqueada pelo classificador
-  de permissões desta sessão e ficou como proposta na [VER-001](VER-001-remover-useprojects-morto.md). Até ela ser aplicada,
-  quem ativar o hook não consegue dar push (ou precisa de `--no-verify`, o que não é recomendado).
+- ~~`pre-push` reprova no `typecheck` por causa de `useProjects.ts`~~: resolvido com a aplicação da
+  [VER-001](VER-001-remover-useprojects-morto.md). Desde então o `pre-push` real passa 7 de 7.
 - **Códigos de votação adivinháveis (já existia):** `public/vote-code-hashes.json` é público e guarda SHA-256 sem sal de
   códigos com 32^8 = 2^40 combinações; uma GPU testa isso em minutos e recupera os códigos válidos. Sal no cliente não
   resolve (ele ficaria público); as saídas são códigos mais longos (ex.: 12+ caracteres) ou validação no servidor.

@@ -7,10 +7,10 @@
 | Gravidade | média |
 | Tipo | correção |
 | Data | 2026-11-26 |
-| Usuário responsável | TokumoH (decisão pendente) · Claude Code (análise) |
-| Status de implementação | somente documentação |
-| Commits | commit que adiciona este arquivo (`git log --format=%h -1 -- docs/verificacoes/VER-001-remover-useprojects-morto.md`) |
-| Arquivos | `src/domains/voting/useProjects.ts` (a remover) |
+| Usuário responsável | TokumoH (autorizou a remoção em 2026-11-26) · Claude Code (análise e execução) |
+| Status de implementação | implementado |
+| Commits | `629281a` (registro como proposta); commit da remoção (`git log --format=%h -1 -- src/domains/voting/useProjects.ts`) |
+| Arquivos | `src/domains/voting/useProjects.ts` (removido) |
 
 ## Problema
 
@@ -57,7 +57,7 @@ por `useVotings`. Remover elimina o erro na origem e evita que alguém reaprovei
 
 | Arquivo | Linhas | O que mudou |
 |---|---|---|
-| [src/domains/voting/useProjects.ts](../../src/domains/voting/useProjects.ts) | 1–53 | removido (proposto) |
+| `src/domains/voting/useProjects.ts` (removido; conteúdo em `git show 8cb8048:src/domains/voting/useProjects.ts`) | 1–53 | removido |
 
 ## Lógica
 
@@ -77,10 +77,12 @@ No repositório real, sem a remoção: 6 de 7, reprovado só no typecheck.
 | 1 | referências | `grep -rn "useProjects\|toggleVote" src README.md` | só o próprio arquivo |
 | 2 | histórico | `git log --follow` e `git log -S useProjects` | criado em `8cb8048`, abandonado em `a779ae4` |
 | 3 | simulação | `pre-push` na cópia sem o arquivo | aprovado (7/7) |
+| 4 | remoção real | `git rm`; `grep -rn useProjects` em `src`, `api`, `tests`, `scripts`, `vite-plugins` | nenhuma referência |
+| 5 | `tsc --noEmit` no repositório real | depois da remoção | 0 erros (antes: 2) |
+| 6 | `npm run pre-push` no repositório real | depois da remoção | **7 de 7 aprovadas** (228 testes, build ok) |
 
 ## Riscos
 
-- A remoção foi bloqueada pelo classificador de permissões do modo automático nesta sessão; por isso o status é
-  "somente documentação". Para aplicar: `git rm src/domains/voting/useProjects.ts`, rodar `npm run pre-push` e
-  mudar o status deste documento para "implementado".
+- Histórico: a primeira tentativa de remoção foi bloqueada pelo classificador de permissões do modo automático, e o
+  registro ficou como "somente documentação" no `629281a`. O usuário autorizou depois, e a remoção foi aplicada.
 - Nenhum risco funcional identificado: o arquivo não entra no bundle.

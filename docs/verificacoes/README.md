@@ -45,7 +45,7 @@ garante as mesmas seções em todos os registros.
 | Arquivo | O que contém |
 |---|---|
 | [_modelo-registro-de-correcao.md](_modelo-registro-de-correcao.md) | modelo com todas as seções obrigatórias |
-| [VER-001-remover-useprojects-morto.md](VER-001-remover-useprojects-morto.md) | remover `useProjects.ts`, código morto que quebra o typecheck (somente documentação) |
+| [VER-001-remover-useprojects-morto.md](VER-001-remover-useprojects-morto.md) | remover `useProjects.ts`, código morto que quebrava o typecheck (implementado) |
 | [VER-002-devsecops-e-base-de-testes.md](VER-002-devsecops-e-base-de-testes.md) | scripts DevSecOps, hook `pre-push` e base de testes com Vitest (implementado) |
 | [VER-003-equipe-configuravel-no-build.md](VER-003-equipe-configuravel-no-build.md) | integrantes da página Equipe vindos de `TEAM_MEMBERS` (Vercel) ou `members.json`, no build (implementado) |
 | README.md | este arquivo |
@@ -66,4 +66,4 @@ Todos os arquivos da pasta listados em "Onde"; nenhum item listado é inexistent
 
 ## Riscos
 
-VER-001 está aguardando decisão; quando for aplicada, atualizar o status dela e esta tabela.
+Nenhuma pendência de status: VER-001 foi aplicada depois da autorização do usuário.

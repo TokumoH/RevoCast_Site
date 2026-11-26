@@ -161,4 +161,4 @@ efêmero, como nas rodadas da VER-002). O resultado entra num commit seguinte.
 - A variável preenchida substitui o arquivo inteiro: quem editar `members.json` com a variável ativa não verá efeito.
   O comentário do módulo gerado diz a origem, mas o painel não avisa.
 - Link `https://` de foto aponta para servidor de terceiros (pode sair do ar ou mudar); preferir arquivo em `public/images/team/`.
-- O `typecheck` (e o `pre-push`) continua reprovando pela VER-001, que não é desta mudança.
+- ~~O `typecheck` (e o `pre-push`) continua reprovando pela VER-001~~: resolvido depois, com a VER-001 aplicada (`pre-push` 7 de 7).
