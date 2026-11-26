@@ -1,4 +1,5 @@
-node_modules/
+# Sem barra no fim: também ignora um node_modules que seja symlink.
+node_modules
 dist/
 build/
 .cache/

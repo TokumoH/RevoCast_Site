@@ -7,7 +7,7 @@ Feito com **React + Vite + TypeScript**, em estilo "colagem de adesivos" com hum
 ## Como rodar
 
 Requisitos: npm e Node.js 20.19+ para rodar e gerar o site (exigência do Vite 8). Para os testes e o `pre-push`,
-Node.js 22.22.2+ ou 24.15+ (exigência do jsdom 31; o Vitest 5 pede 22.12+).
+Node.js 22.22.2+, 24.15+ ou 26+ (exigência do jsdom 31; o Vitest 5 pede 22.12+).
 
 ```bash
 npm install        # instala as dependências

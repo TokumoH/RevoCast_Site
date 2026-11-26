@@ -19,8 +19,11 @@ const VITE_BUILTIN_ENV = new Set(["BASE_URL", "MODE", "DEV", "PROD", "SSR"])
 /** URLs http:// que são identificadores (namespaces) ou desenvolvimento local, não tráfego inseguro. */
 const INSECURE_URL_ALLOW = [/^http:\/\/www\.w3\.org\//, /^http:\/\/localhost(?::\d+)?/, /^http:\/\/127\.0\.0\.1(?::\d+)?/]
 const SECRET_NAME = /(KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE)/
-/** Chamadas do navegador que enviam ou buscam dados na rede. */
-const NETWORK_CALLS = String.raw`\bfetch|\bnew\s+URL|\bnew\s+Request|navigator\.sendBeacon|\bnew\s+WebSocket|\bnew\s+EventSource|\.open`
+/**
+ * Chamadas do navegador que enviam ou buscam dados na rede. Fora de propósito: `new URL` (só analisa texto) e
+ * `window.open` (navegação, como um link). `XMLHttpRequest.open` não é seguido (o projeto usa fetch).
+ */
+const NETWORK_CALLS = String.raw`\bfetch|\bnew\s+Request|navigator\.sendBeacon|\bnew\s+WebSocket|\bnew\s+EventSource`
 /** Arquivos que o Vite usa para montar o bundle: configuração errada embute segredo no site. */
 const BUNDLE_CONFIG = /^vite\.config\.[cm]?[jt]s$/
 
@@ -91,8 +94,12 @@ export function checkDataFlow(file, source) {
     // Só o host vai para o log: a URL pode carregar usuário e senha.
     if (!INSECURE_URL_ALLOW.some((allow) => allow.test(m[1]))) add("insecure-url", `URL sem HTTPS para ${hostOf(m[1]) ?? "host inválido"}`, m.index)
   }
-  for (const m of text.matchAll(/`[^`]*\b(SELECT|INSERT|UPDATE|DELETE)\b[^`]*\$\{[^`]*`/gi)) {
-    add("sql-interpolation", `SQL (${m[1].toUpperCase()}) montado com interpolação; use consulta parametrizada`, m.index)
+  // Só a forma de uma instrução SQL (SELECT … FROM, INSERT INTO, UPDATE x SET, DELETE FROM), para não acusar texto de
+  // interface como `Delete ${name}?` ou `Update ${n} votos`.
+  const sqlShape = /\bSELECT\b[^`]*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b/i
+  for (const m of text.matchAll(/`[^`]*\$\{[^`]*`/g)) {
+    const shape = m[0].match(sqlShape)
+    if (shape) add("sql-interpolation", `SQL (${shape[0].split(/\s+/)[0].toUpperCase()}) montado com interpolação; use consulta parametrizada`, m.index)
   }
   return findings
 }

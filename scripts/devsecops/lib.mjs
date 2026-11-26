@@ -1,7 +1,7 @@
 // Utilitários compartilhados pelas verificações DevSecOps (Pure Fabrication: nenhum domínio do site depende disto).
 // Sem dependências externas: só módulos nativos do Node, para não aumentar a superfície de cadeia de suprimentos.
 import { execFileSync } from "node:child_process"
-import { lstatSync, readFileSync } from "node:fs"
+import { lstatSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, extname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -57,13 +57,75 @@ export const lineOf = (text, index) => text.slice(0, index).split("\n").length
 
 /**
  * Troca comentários (// e /* *\/) por espaços do mesmo tamanho: as regras não são enganadas por código comentado
- * e os números de linha continuam certos. "https://" não é tratado como comentário (tem ":" antes das barras).
+ * e os números de linha continuam certos. Máquina de estados que pula strings ('…', "…"), template literals (`…`,
+ * inclusive ${…} aninhado) e literais de regex, para que "*\/*" ou "a //b" dentro de string não apaguem código.
+ * A detecção de regex é heurística (barra depois de operador, "(", ",", "=", ":", "[", "!", "&", "|", "?", "{",
+ * "}", ";" ou de return/typeof/case); limite aceito para análise estática.
  */
 export function stripComments(source) {
-  const blank = (match) => match.replace(/[^\n]/g, " ")
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/(^|[^:"'`\\])(\/\/[^\n]*)/gm, (_m, before, comment) => before + blank(comment))
+  const out = source.split("")
+  const n = source.length
+  const blank = (from, to) => { for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " " }
+  const regexBefore = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof|\bcase|\bdo|\belse|\bin|\bof)\s*$/
+  // Pilha de contexto: "code" ou "tpl" (dentro de template); profundidade de chaves por ${ aberto.
+  const stack = [{ mode: "code", braces: 0 }]
+  let i = 0
+  while (i < n) {
+    const top = stack[stack.length - 1]
+    const c = source[i]
+    const next = source[i + 1]
+    if (top.mode === "tpl") {
+      if (c === "\\") { i += 2; continue }
+      if (c === "`") { stack.pop(); i += 1; continue }
+      if (c === "$" && next === "{") { stack.push({ mode: "code", braces: 0 }); i += 2; continue }
+      i += 1
+      continue
+    }
+    // mode "code"
+    if (c === "/" && next === "/") {
+      const end = source.indexOf("\n", i)
+      const stop = end === -1 ? n : end
+      blank(i, stop)
+      i = stop
+      continue
+    }
+    if (c === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2)
+      const stop = end === -1 ? n : end + 2
+      blank(i, stop)
+      i = stop
+      continue
+    }
+    if (c === "'" || c === '"') {
+      let j = i + 1
+      while (j < n && source[j] !== c && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1
+      i = j + 1
+      continue
+    }
+    if (c === "`") { stack.push({ mode: "tpl", braces: 0 }); i += 1; continue }
+    if (c === "{") { top.braces += 1; i += 1; continue }
+    if (c === "}") {
+      if (top.braces === 0 && stack.length > 1) { stack.pop(); i += 1; continue } // fecha ${ … }
+      top.braces -= 1
+      i += 1
+      continue
+    }
+    if (c === "/" && regexBefore.test(source.slice(Math.max(0, i - 12), i))) {
+      let j = i + 1
+      let inClass = false
+      while (j < n && source[j] !== "\n") {
+        if (source[j] === "\\") { j += 2; continue }
+        if (source[j] === "[") inClass = true
+        else if (source[j] === "]") inClass = false
+        else if (source[j] === "/" && !inClass) break
+        j += 1
+      }
+      i = j + 1
+      continue
+    }
+    i += 1
+  }
+  return out.join("")
 }
 
 /**
@@ -111,7 +173,19 @@ export function report(name, findings, { checked, minChecked = 0 } = {}) {
 }
 
 /** true quando o módulo foi executado diretamente (node arquivo.mjs), e não importado por um teste. */
-export const isMain = (metaUrl) => process.argv[1] && resolve(process.argv[1]) === fileURLToPath(metaUrl)
+export function isMain(metaUrl) {
+  if (!process.argv[1]) return false
+  const real = (path) => {
+    try {
+      return realpathSync(path)
+    } catch {
+      return resolve(path)
+    }
+  }
+  // realpath dos dois lados: chamada por symlink (ou letra de drive diferente no Windows) também executa.
+  const same = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b)
+  return same(real(process.argv[1]), real(fileURLToPath(metaUrl)))
+}
 
 /** Executa a verificação pela linha de comando; erro inesperado reprova (exit 1) com mensagem legível. */
 export function main(name, run) {

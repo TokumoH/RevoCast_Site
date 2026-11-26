@@ -2,4 +2,9 @@
 # Hook versionado: roda as verificações DevSecOps antes de cada git push.
 # O Git passa no stdin as refs enviadas; o pre-push.mjs usa isso para varrer os commits e conferir o escopo.
 # Ativar neste clone: npm run hooks:install
-exec npm run --silent pre-push -- --hook
+# "$@" = nome e URL do remoto: a varredura de branch nova compara só com as branches desse remoto.
+if ! command -v npm >/dev/null 2>&1; then
+  echo "✖ pre-push: npm não encontrado no PATH (cliente gráfico com nvm?). Rode o push pelo terminal." >&2
+  exit 1
+fi
+exec npm run --silent pre-push -- --hook "$@"

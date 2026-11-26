@@ -27,29 +27,38 @@ const ZERO = /^0+$/
 
 /**
  * Lê as linhas que o Git passa ao hook pre-push: "<ref local> <sha local> <ref remota> <sha remota>".
+ * remote: nome do remoto ($1 do hook). Quando o push é para uma URL (sem remoto nomeado), o Git passa a URL também
+ * como nome; nesse caso uma branch nova tem o histórico inteiro varrido.
  * Devolve os commits enviados e os intervalos a varrer. Função pura para os testes.
  */
-export function parsePushRefs(stdin) {
+export function parsePushRefs(stdin, remote = "") {
   const pushed = []
   const ranges = []
+  const namedRemote = /^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(remote)
   for (const line of stdin.split(/\r?\n/)) {
     const [localRef, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/)
     if (!localSha || ZERO.test(localSha)) continue // linha vazia ou remoção de branch: nada é enviado
     pushed.push({ localRef, localSha, remoteRef })
-    // Branch nova no remoto: "<sha>@new" = commits que ainda não estão em nenhuma branch remota conhecida (sem espaço,
-    // para passar como um argumento só também no Windows).
-    ranges.push(!remoteSha || ZERO.test(remoteSha) ? `${localSha}@new` : `${remoteSha}..${localSha}`)
+    // Ref nova no remoto: só o que ainda não está em nenhuma branch DESTE remoto (um fork privado não conta).
+    // Sem espaço no texto, para passar como um argumento só também no Windows.
+    if (!remoteSha || ZERO.test(remoteSha)) ranges.push(namedRemote ? `${localSha}@new:${remote}` : `${localSha}@all`)
+    else ranges.push(`${remoteSha}..${localSha}`)
   }
   return { pushed, ranges }
 }
 
-/** Regras do modo hook: disco igual ao que vai ser enviado. Devolve a lista de problemas. */
+/**
+ * Regras do modo hook: disco igual ao que vai ser enviado. Devolve a lista de problemas.
+ * Só branches precisam ser o HEAD (typecheck, testes e build rodam sobre o disco); uma tag aponta para um commit já
+ * existente e tem só o histórico varrido.
+ */
 export function checkPushMatchesDisk({ pushed, status, head, commitOf }) {
   const problems = []
-  if (status.trim() !== "") {
+  const branches = pushed.filter(({ localRef }) => !localRef.startsWith("refs/tags/"))
+  if (branches.length && status.trim() !== "") {
     problems.push("a pasta de trabalho tem mudanças não commitadas ou arquivos novos; commit, stash ou .gitignore antes do push (as verificações rodam sobre o disco)")
   }
-  for (const { localRef, localSha } of pushed) {
+  for (const { localRef, localSha } of branches) {
     if (commitOf(localSha) !== head) problems.push(`${localRef} (${localSha.slice(0, 7)}) não é o HEAD atual; faça checkout dessa branch antes de enviá-la`)
   }
   return problems
@@ -63,13 +72,19 @@ export function summarize(results) {
   return { ok: failed.length === 0, text: lines.join("\n") }
 }
 
-const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
+const defaultGit = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
+const defaultRunStep = (script, extra) => spawnSync("npm", ["run", "--silent", script, ...extra], { cwd: root, stdio: "inherit", shell: process.platform === "win32" }).status
 
-export function run({ hook = false, stdin = "", steps = STEPS } = {}) {
+/** git e runStep são injetáveis para os testes. */
+export function run({ hook = false, stdin = "", remote = "", steps = STEPS, git = defaultGit, runStep = defaultRunStep } = {}) {
   const results = []
   let ranges = []
   if (hook) {
-    const parsed = parsePushRefs(stdin)
+    const parsed = parsePushRefs(stdin, remote)
+    if (parsed.pushed.length === 0) {
+      console.log("✔ pre-push: nada é enviado (só remoção de refs); nenhuma verificação necessária.")
+      return 0
+    }
     ranges = parsed.ranges
     const started = Date.now()
     const problems = checkPushMatchesDisk({
@@ -86,8 +101,8 @@ export function run({ hook = false, stdin = "", steps = STEPS } = {}) {
     console.log(`\n▶ ${step.script} — ${step.what}`)
     const extra = step.script === "check-doc-secrets" && ranges.length ? ["--", "--range", ...ranges] : []
     const started = Date.now()
-    const result = spawnSync("npm", ["run", "--silent", step.script, ...extra], { cwd: root, stdio: "inherit", shell: process.platform === "win32" })
-    results.push({ ...step, ok: result.status === 0, ms: Date.now() - started })
+    const status = runStep(step.script, extra)
+    results.push({ ...step, ok: status === 0, ms: Date.now() - started })
   }
   const { ok, text } = summarize(results)
   console.log(`\n${text}`)
@@ -95,7 +110,9 @@ export function run({ hook = false, stdin = "", steps = STEPS } = {}) {
 }
 
 if (isMain(import.meta.url)) {
-  const hook = process.argv.includes("--hook")
+  const args = process.argv.slice(2)
+  const hook = args.includes("--hook")
+  const remote = hook ? (args[args.indexOf("--hook") + 1] ?? "") : ""
   let stdin = ""
   if (hook) {
     try {
@@ -104,5 +121,5 @@ if (isMain(import.meta.url)) {
       stdin = ""
     }
   }
-  process.exit(run({ hook, stdin }))
+  process.exit(run({ hook, stdin, remote }))
 }

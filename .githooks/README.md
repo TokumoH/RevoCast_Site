@@ -42,14 +42,14 @@ com revisão.
 
 | Arquivo | O que contém |
 |---|---|
-| [pre-push](pre-push) | roda `npm run --silent pre-push -- --hook` (o stdin com as refs enviadas passa adiante) |
+| [pre-push](pre-push) | roda `npm run --silent pre-push -- --hook "$@"` (nome e URL do remoto; o stdin com as refs enviadas passa adiante); falha com mensagem se não houver `npm` no PATH |
 | README.md | este arquivo |
 
 ## Lógica
 
-1. Uma vez por clone: `npm run hooks:install` (faz `git config core.hooksPath .githooks`).
+1. Uma vez por clone: `npm run hooks:install` (faz `git config core.hooksPath .githooks`; recusa trocar outro `core.hooksPath` sem `--force` e avisa se houver hooks em `.git/hooks`, como o do git-lfs, que deixariam de rodar).
 2. A cada `git push`, o Git roda `.githooks/pre-push` e passa no stdin as refs enviadas → `npm run pre-push -- --hook` → [pre-push.mjs](../scripts/devsecops/pre-push.mjs).
-3. O modo hook exige pasta limpa e que o commit enviado seja o `HEAD`, e varre o histórico dos commits enviados.
+3. O modo hook exige pasta limpa e que a branch enviada seja o `HEAD` (tags não precisam), varre o histórico dos commits enviados contra o remoto de destino e não roda nada quando o push só apaga refs.
 4. Saída diferente de zero bloqueia o push.
 
 Desativar: `git config --unset core.hooksPath`.

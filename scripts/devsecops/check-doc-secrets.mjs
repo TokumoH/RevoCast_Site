@@ -23,18 +23,25 @@ export const SECRET_PATTERNS = [
   { rule: "stripe-live-key", regex: /\b[sr]k_live_[0-9A-Za-z]{16,}/g, message: "chave de produção do Stripe" },
   { rule: "llm-api-key", regex: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/g, message: "chave de API de LLM (OpenAI/Anthropic)" },
   { rule: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, message: "token JWT" },
-  { rule: "url-credentials", regex: /\bhttps?:\/\/[^\s/:@"'`]+:[^\s/@"'`]+@[^\s"'`]+/g, message: "usuário e senha dentro de URL" },
+  { rule: "url-credentials", regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:[^\s/@"'`]+@[^\s"'`]+/gi, message: "usuário e senha dentro de URL (http, postgres, mongodb…)" },
+  { rule: "bearer-token", regex: /\bBearer[ \t]+[A-Za-z0-9._~+/-]{20,}=*/g, message: "token Bearer" },
 ]
 
+// Nome com cara de segredo. Em .env/shell só MAIÚSCULAS (convenção); em código também camelCase e snake_case
+// (apiKey, youtubeToken, api_key), por isso a flag "i" nos padrões de código.
 const SECRET_NAME = "[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD)[A-Z0-9_]*"
+const SECRET_NAME_ANY_CASE = "[A-Za-z0-9_]*(?:key|secret|token|password|passwd)[A-Za-z0-9_]*"
+// Valor: entre aspas (pode ter espaço e #) ou sem aspas até o primeiro espaço (# grudado faz parte do valor, como no .env).
+const ENV_VALUE = `(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s"']+))`
 // [ \t]* em vez de \s*: \s também casa a quebra de linha e leria o valor da linha seguinte.
 // 1) .env, shell e lista Markdown (`NOME=valor`, `export NOME=valor`, `- NOME=valor`): qualquer valor preenchido.
-const ASSIGN_ENV = new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?(?:export[ \\t]+)?(${SECRET_NAME})[ \\t]*=[ \\t]*["']?([^\\s"'#]+)`, "gm")
-// 2) Código (`const API_TOKEN = "…"`) e YAML/JSON/objeto (`API_TOKEN: "…"`): só valor entre aspas com cara de token.
+const ASSIGN_ENV = new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?(?:export[ \\t]+)?(${SECRET_NAME})[ \\t]*=[ \\t]*${ENV_VALUE}`, "gm")
+// 2) Código (`const apiKey: string = "…"`) e YAML/JSON/objeto (`api_key: "…"`): só valor entre aspas com cara de token.
 //    Nomes como STORAGE_KEY = "revocast:voting:v2" são comuns e não são segredo.
-const ASSIGN_CODE = new RegExp(`(?:\\b(?:const|let|var)[ \\t]+(${SECRET_NAME})[ \\t]*=|(?:^|[{,])[ \\t]*["']?(${SECRET_NAME})["']?[ \\t]*:)[ \\t]*["'\`]([^"'\`\\s]+)["'\`]`, "gm")
+const ASSIGN_CODE = new RegExp(`(?:\\b(?:const|let|var)[ \\t]+(${SECRET_NAME_ANY_CASE})(?:[ \\t]*:[^=\\n]+)?[ \\t]*=|(?:^|[{,])[ \\t]*["']?(${SECRET_NAME_ANY_CASE})["']?[ \\t]*:)[ \\t]*["'\`]([^"'\`\\n]+)["'\`]`, "gmi")
 const TOKEN_LIKE = /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_\-+/=.]{16,}$/
-const PLACEHOLDER = /^(?:<.*>|\$\{.*\}|\$[A-Z_]+|x{3,}|\*{3,}|\.{3,}|changeme|your[-_].*|seu[-_].*|sua[-_].*|example.*|exemplo.*|process\.env.*|import\.meta.*)$/i
+// Placeholders exatos: um valor real que só COMEÇA com "example" ou "your-" não é liberado.
+const PLACEHOLDER = /^(?:<[^>]*>|\$\{[^}]*\}|\$[A-Z_]+|x{3,}|\*{3,}|\.{3,}|changeme|example|exemplo|(?:your|seu|sua|minha|meu)[-_](?:api[-_])?(?:key|token|secret|chave|senha|password|segredo)(?:[-_](?:here|aqui))?|process\.env\.[A-Z0-9_]+|import\.meta\.env\.[A-Z0-9_]+)$/i
 
 // Código de votação no formato de scripts/vote-code.mjs (sem I, O, 0 e 1). O site aceita minúsculas (toUpperCase),
 // então a busca também ignora maiúsculas/minúsculas.
@@ -60,8 +67,8 @@ export function scanText(file, text) {
   }
   const seen = new Set()
   const assignments = [
-    ...[...text.matchAll(ASSIGN_ENV)].map((m) => ({ index: m.index, name: m[1], value: m[2], ok: (v) => v.length >= 8 })),
-    ...[...text.matchAll(ASSIGN_CODE)].map((m) => ({ index: m.index, name: m[1] ?? m[2], value: m[3], ok: (v) => TOKEN_LIKE.test(v) })),
+    ...[...text.matchAll(ASSIGN_ENV)].map((m) => ({ index: m.index, name: m[1], value: (m[2] ?? m[3] ?? m[4]).trim(), ok: (v) => v.length >= 8 })),
+    ...[...text.matchAll(ASSIGN_CODE)].map((m) => ({ index: m.index, name: m[1] ?? m[2], value: m[3], ok: (v) => TOKEN_LIKE.test(v) || (/\s/.test(v) && /\d/.test(v) && v.length >= 12 && /pass|senha/i.test(m[1] ?? m[2])) })),
   ]
   for (const { index, name, value, ok } of assignments) {
     const at = index + text.slice(index).indexOf(name)
@@ -80,7 +87,7 @@ export function scanText(file, text) {
 /** Arquivos que nunca devem estar no Git, mesmo que tenham sido forçados apesar do .gitignore. */
 export function checkForbiddenTracked(tracked) {
   return tracked
-    .filter((file) => (/(^|\/)\.env(\..+)?$/.test(file) && !file.endsWith(".env.example")) || file.startsWith("private/"))
+    .filter((file) => (/(^|\/)\.env[^/]*$/.test(file) && !file.endsWith(".env.example")) || file.startsWith("private/"))
     .map((file) => ({ file, rule: "forbidden-file", message: "arquivo privado versionado (.env ou private/); remova do Git e troque o segredo" }))
 }
 
@@ -92,14 +99,25 @@ export function parseAddedLines(patch) {
   const blocks = []
   let commit = "?"
   let current = null
+  let inHeader = false // entre "diff --git" e o primeiro "@@": só aqui "+++ " é cabeçalho
+  let sawMinus = false
+  const cleanPath = (raw) => raw.trim().replace(/^"(.*)"$/, "$1").replace(/^b\//, "")
   for (const line of patch.split("\n")) {
-    if (line.startsWith("commit:")) commit = line.slice(7).trim()
-    else if (line.startsWith("+++ ")) {
-      const path = line.slice(4).replace(/^b\//, "")
+    if (line.startsWith("commit:")) {
+      commit = line.slice(7).trim()
+      current = null
+      inHeader = false
+    } else if (line.startsWith("diff --git") || line.startsWith("diff --cc")) {
+      current = null
+      inHeader = true
+      sawMinus = false
+    } else if (inHeader && line.startsWith("--- ")) sawMinus = true
+    else if (inHeader && sawMinus && line.startsWith("+++ ")) {
+      const path = cleanPath(line.slice(4))
       current = path === "/dev/null" ? null : { commit, file: path, lines: [] }
       if (current) blocks.push(current)
-    } else if (current && line.startsWith("+")) current.lines.push(line.slice(1))
-    else if (line.startsWith("diff --git")) current = null
+    } else if (line.startsWith("@@")) inHeader = false
+    else if (!inHeader && current && line.startsWith("+")) current.lines.push(line.slice(1))
   }
   return blocks
 }
@@ -110,7 +128,14 @@ export function parseAddedLines(patch) {
  */
 export function rangeArgs(range) {
   const ref = "[0-9A-Za-z][0-9A-Za-z._/-]*"
-  if (new RegExp(`^${ref}@new$`).test(range)) return [range.slice(0, -4), "--not", "--remotes"]
+  const remote = "[0-9A-Za-z][0-9A-Za-z._-]*"
+  // <sha>@new:<remoto>: commits que ainda não estão em nenhuma branch DESSE remoto (outro remoto não conta:
+  // um commit em um fork privado continua inédito no remoto público).
+  let m = range.match(new RegExp(`^(${ref})@new:(${remote})$`))
+  if (m) return [m[1], "--not", `--remotes=${m[2]}/*`]
+  // <sha>@all: push para URL sem remoto nomeado; varre todo o histórico alcançável.
+  m = range.match(new RegExp(`^(${ref})@all$`))
+  if (m) return [m[1]]
   if (new RegExp(`^${ref}\\.\\.${ref}$`).test(range)) return [range]
   throw new Error(`intervalo inválido: ${range}`)
 }
@@ -120,11 +145,13 @@ export function scanRange(range, cwd = root) {
   const args = rangeArgs(range)
   let patch
   try {
-    patch = execFileSync("git", ["log", "-p", "--no-color", "--no-ext-diff", "--format=commit:%h", ...args, "--"], {
+    // --diff-merges=first-parent: mostra o que um merge trouxe (inclusive o que foi escrito na resolução de conflito).
+    // --no-textconv/--no-ext-diff: o diff é o conteúdo real, sem filtros configurados no clone.
+    patch = execFileSync("git", ["log", "-p", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-merges=first-parent", "--format=commit:%h", ...args, "--"], {
       cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
     })
   } catch {
-    throw new Error(`não foi possível ler os commits de ${range}`)
+    throw new Error(`não foi possível ler os commits de ${range}; se o remoto avançou ou foi reescrito, rode "git fetch" e tente de novo`)
   }
   const findings = []
   for (const block of parseAddedLines(patch)) {

@@ -21,8 +21,11 @@ export function isFunctionFile(file) {
   if (!file.startsWith("api/")) return false
   if (file.split("/").some((part) => part.startsWith("_"))) return false
   if (/\.d\.[cm]?ts$/.test(file)) return false
-  return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file)
+  return /\.(?:[cm]?[jt]s|[jt]sx|py|go|rb)$/.test(file)
 }
+
+/** As regras deste arquivo entendem JavaScript/TypeScript; função em outra linguagem exige revisão manual. */
+const isJsLike = (file) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file)
 
 /** Métodos que o código aceita, deduzidos de comparações com request.method, req.method ou `method` desestruturado. */
 export function allowedMethods(source) {
@@ -70,6 +73,10 @@ export function checkEndpoint(file, source, grant) {
 
   if (!grant) {
     add("missing-grant", `endpoint sem concessão em ${MANIFEST_PATH}; todo arquivo de código em api/ vira rota pública`)
+    return findings
+  }
+  if (!isJsLike(file)) {
+    add("unsupported-language", "função fora de JS/TS: as regras automáticas não se aplicam; revise à mão e documente")
     return findings
   }
   if (!SUPPORTED_ACCESS.has(grant.access)) add("unsupported-access", `access "${grant.access}" não tem verificação implementada; revise antes de publicar`)
