@@ -45,7 +45,8 @@ Para publicar na Vercel, conecte o repositório ao projeto. O arquivo `vercel.js
 | Textos da abertura e do menu (e os links **Nuvem**, **Votação** e **Equipe** do cabeçalho) | `src/domains/brand/data.ts` |
 | Textos e limites da página **Nuvem de palavras** | `src/domains/wordcloud/data.ts` |
 | Textos e limites da página **Votação** (inclui o máximo de projetos) | `src/domains/voting/data.ts` |
-| **Equipe**: adicionar/remover pessoas, trocar nome, título e foto, textos da página | `src/domains/team/data.ts` (fotos em `public/images/team/`) |
+| **Equipe**: adicionar/remover pessoas, trocar nome, título e foto | variável `TEAM_MEMBERS` na Vercel **ou** `src/domains/team/members.json` (fotos em `public/images/team/`); veja "Página Equipe" |
+| Textos da página Equipe | `src/domains/team/data.ts` |
 | Texto "Sobre", números e selos | `src/domains/about/data.ts` |
 | Textos de "Participe" (convidados e plateia) | `src/domains/community/data.ts` |
 | Textos de "Contato" e plataformas | `src/domains/contact/data.ts` |
@@ -63,6 +64,7 @@ revocast-site/
 ├── vite.config.ts             # Configuração do Vite (alias "@" aponta para src/)
 ├── vercel.json                # Build Vite e diretório de saída na Vercel
 ├── vitest.config.ts           # Configuração dos testes (reaproveita o vite.config.ts)
+├── vite-plugins/              # Plugins do build (ex.: lista da equipe vinda de TEAM_MEMBERS ou members.json)
 ├── api/
 │   └── episodes.ts            # Função serverless que consulta a playlist do YouTube
 ├── tests/                     # Testes que não podem ficar ao lado do código (ex.: os de api/)
@@ -287,17 +289,52 @@ Aberta pelo link **Equipe** do cabeçalho (`#/equipe`). Topo: foto de toda a equ
 Abaixo: faixa animada e um cartão por integrante (cor e inclinação alternam sozinhas). A grade se ajusta a qualquer
 número de pessoas (4 por linha no computador, 3 no tablet, 2 no celular) e centraliza a última linha.
 
+### Integrantes: sem mexer no código
+
+A lista de integrantes é lida **no build**, de uma destas fontes (a primeira que estiver preenchida vale):
+
+| Fonte | Quando usar | Como |
+|---|---|---|
+| 1. Variável `TEAM_MEMBERS` na Vercel | trocar a equipe pelo painel, sem commit | **Project Settings > Environment Variables**, nome `TEAM_MEMBERS`, valor no formato abaixo; depois **Redeploy**. Preenchida, ela substitui o arquivo inteiro. |
+| 2. Arquivo `src/domains/team/members.json` | padrão, versionado no Git | edite o arquivo e publique. |
+
+Formato de linha (o mais fácil de digitar no painel; uma pessoa por linha, campos separados por `|`):
+
+```text
+# Nome | Função | foto | frase (opcional) | instagram (opcional)
+Ana Souza | Apresentação | ana.jpg | Sempre com a pauta na mão. | ana.souza
+Bruno Lima | Edição de vídeo | bruno.webp
+Caio Reis | Áudio | https://exemplo.com/caio.jpg | | caio.reis
+```
+
+Formato JSON (o mesmo do `members.json`; também aceito na variável):
+
+```json
+[
+  { "name": "Ana Souza", "role": "Apresentação", "photo": "ana.jpg", "tagline": "Sempre com a pauta na mão.", "instagram": "ana.souza" },
+  { "name": "Bruno Lima", "role": "Edição de vídeo", "photo": "bruno.webp" }
+]
+```
+
 | Quero... | Como |
 |---|---|
-| **Adicionar** uma pessoa | Em `src/domains/team/data.ts`, copie uma linha da lista `members` e cole no fim. |
-| **Remover** uma pessoa | Apague a linha dela em `members`. |
-| **Trocar o título** (função) | Mude o campo `role`. O nome é o campo `name`. |
-| **Trocar a foto** de alguém | Salve a imagem em `public/images/team/` (ideal vertical 4:5, ex. 800×1000; jpg, png, webp ou svg) e escreva só o nome do arquivo em `teamPhoto("arquivo.jpg")`. Usando o **mesmo nome** do arquivo atual, não precisa editar nada. |
-| **Mudar a ordem** | A ordem da lista `members` é a ordem na página. |
+| **Adicionar** uma pessoa | Uma linha nova (ou um item novo no JSON). A grade e o selo "N integrantes" se reorganizam sozinhos. |
+| **Remover** uma pessoa | Apague a linha (ou o item). |
+| **Mudar a ordem** | A ordem da lista é a ordem na página (da esquerda para a direita, de cima para baixo). |
+| **Trocar a foto** de alguém | Salve a imagem em `public/images/team/` (ideal vertical 4:5, ex. 800×1000; jpg, png, webp, avif, gif ou svg) e escreva só o nome do arquivo, sem pastas. Também vale um link `https://`. Vazio = espaço reservado. |
+| Testar no computador | `TEAM_MEMBERS` em `.env.local` (veja `.env.example`) ou edite o `members.json`; com `npm run dev`, editar o arquivo recarrega a página. |
 | Trocar a **foto de toda a equipe** | Substitua `public/images/team/equipeToda.jpeg` (ou mude `images.team.group` em `src/shared/config/images.ts`). O enquadramento é `object-position` em `.team-hero__photo img` (`team.css`). |
 | Mudar textos do topo, da seção e da faixa | `teamCopy` e `teamTicker` em `src/domains/team/data.ts`. |
-| Frase e Instagram do cartão (opcionais) | Campos `tagline` e `instagram` (usuário sem `@`). Podem ser apagados. |
 
-As 10 imagens atuais (`membro01.svg` … `membro10.svg`) e os nomes "Integrante 01…10" são **exemplos**: troque pelas fotos e
-nomes reais. Foto vazia (`teamPhoto("")`) ou arquivo que não existe mostra um espaço reservado, sem quebrar a página.
+Regras (conferidas no build):
+
+- `name` (nome) e `role` (função) são obrigatórios, com até 60 letras; frase até 140; Instagram é só o usuário (o `@` é retirado).
+- **Lista inválida faz o build falhar**, com a lista de problemas e a linha de cada um, em vez de publicar a página errada.
+  No painel da Vercel, o erro aparece no log do deploy, e o site anterior continua no ar.
+- Foto local que não existe gera **aviso** no build, e a página mostra o espaço reservado.
+- `TEAM_MEMBERS` **não é segredo**: nomes, funções e fotos vão para o site público. Não coloque dados pessoais além disso.
+- Quem monta a lista: [`vite-plugins/team-members.ts`](vite-plugins/README.md); quem valida: `src/domains/team/members-source.ts`.
+
+As 10 imagens atuais (`membro01.svg` … `membro10.svg`) e os nomes "Integrante 01…10" do `members.json` são **exemplos**:
+troque pelas fotos e nomes reais.
 A faixa da página usa o mesmo componente `ThemeTicker` da home, que agora aceita uma lista própria (`themes`).

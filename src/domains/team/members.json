@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Integrante ZZ",
+    "role": "Apresentação",
+    "photo": "membro01.svg",
+    "tagline": "Sempre com a pauta na mão."
+  },
+  {
+    "name": "Integrante 02",
+    "role": "Roteiro",
+    "photo": "membro02.svg",
+    "tagline": "Transformo caos em episódio."
+  },
+  {
+    "name": "Integrante 03",
+    "role": "Edição de vídeo",
+    "photo": "membro03.svg",
+    "tagline": "O corte certo muda tudo."
+  },
+  {
+    "name": "Integrante 04",
+    "role": "Câmera",
+    "photo": "membro04.svg",
+    "tagline": "Luz, câmera e café."
+  },
+  {
+    "name": "Integrante 05",
+    "role": "Áudio",
+    "photo": "membro05.svg",
+    "tagline": "Se tem ruído, eu acho."
+  },
+  {
+    "name": "Integrante 06",
+    "role": "Design",
+    "photo": "membro06.svg",
+    "tagline": "Pixel perfeito, sempre."
+  },
+  {
+    "name": "Integrante 07",
+    "role": "Redes sociais",
+    "photo": "membro07.svg",
+    "tagline": "Viralizar é questão de tempo."
+  },
+  {
+    "name": "Integrante 08",
+    "role": "Produção",
+    "photo": "membro08.svg",
+    "tagline": "Eu resolvo (quase) tudo."
+  },
+  {
+    "name": "Integrante 09",
+    "role": "Pauta",
+    "photo": "membro09.svg",
+    "tagline": "Tenho 40 ideias, escolhe uma."
+  },
+  {
+    "name": "Integrante 10",
+    "role": "Direção",
+    "photo": "membro10.svg",
+    "tagline": "Gravando em 3, 2, 1…"
+  }
+]

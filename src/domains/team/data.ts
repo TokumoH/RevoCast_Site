@@ -1,4 +1,6 @@
 import { teamPhoto } from "@/shared/config/images"
+import teamMembers from "virtual:team-members"
+import { isPhotoUrl } from "./members-source"
 import type { Member } from "./model"
 
 // ✏️ Textos da página Equipe (topo, seção de integrantes e faixa que corre).
@@ -22,28 +24,14 @@ export const teamCopy = {
 export const teamTicker = ["Bastidores", "Câmera", "Áudio", "Edição", "Risada"]
 
 /**
- * ✏️ INTEGRANTES — é aqui que você edita a equipe.
- *
- *  ➕ Adicionar: copie uma linha { ... } e cole no fim da lista.
- *  ➖ Remover:   apague a linha da pessoa.
- *  🔀 Ordem:     é a ordem da lista (de cima para baixo = da esquerda para a direita).
- *  ✏️ Título:    mude "role". Nome: "name".
- *  🖼 Foto:       coloque o arquivo em  public/images/team/  e escreva só o nome dele em teamPhoto("...").
- *                Ideal: vertical (4:5), ex. 800×1000. Aceita jpg, png, webp ou svg.
- *                Para trocar a foto de alguém, salve com o MESMO nome do arquivo atual (ou mude o nome aqui).
- *
- * Opcionais: tagline (frase) e instagram (usuário, sem @). Pode apagar os dois.
- * Hoje são imagens de exemplo (membro01.svg … membro10.svg): troque pelas fotos reais.
+ * ✏️ INTEGRANTES — não ficam mais neste arquivo. Para adicionar, remover ou reordenar pessoas, use UMA das opções
+ * (não precisa mexer no código; a grade se reorganiza sozinha):
+ *   1. Variável TEAM_MEMBERS no painel da Vercel (Settings > Environment Variables) e um novo deploy; ou
+ *   2. Arquivo src/domains/team/members.json.
+ * A variável, quando preenchida, substitui o arquivo. Formatos e exemplos: README, seção "Página Equipe".
+ * Foto: nome do arquivo em public/images/team/ ou um link https://. Vazia = espaço reservado.
  */
-export const members: Member[] = [
-  { name: "Integrante 01", role: "Apresentação", photo: teamPhoto("membro01.svg"), tagline: "Sempre com a pauta na mão." },
-  { name: "Integrante 02", role: "Roteiro", photo: teamPhoto("membro02.svg"), tagline: "Transformo caos em episódio." },
-  { name: "Integrante 03", role: "Edição de vídeo", photo: teamPhoto("membro03.svg"), tagline: "O corte certo muda tudo." },
-  { name: "Integrante 04", role: "Câmera", photo: teamPhoto("membro04.svg"), tagline: "Luz, câmera e café." },
-  { name: "Integrante 05", role: "Áudio", photo: teamPhoto("membro05.svg"), tagline: "Se tem ruído, eu acho." },
-  { name: "Integrante 06", role: "Design", photo: teamPhoto("membro06.svg"), tagline: "Pixel perfeito, sempre." },
-  { name: "Integrante 07", role: "Redes sociais", photo: teamPhoto("membro07.svg"), tagline: "Viralizar é questão de tempo." },
-  { name: "Integrante 08", role: "Produção", photo: teamPhoto("membro08.svg"), tagline: "Eu resolvo (quase) tudo." },
-  { name: "Integrante 09", role: "Pauta", photo: teamPhoto("membro09.svg"), tagline: "Tenho 40 ideias, escolhe uma." },
-  { name: "Integrante 10", role: "Direção", photo: teamPhoto("membro10.svg"), tagline: "Gravando em 3, 2, 1…" },
-]
+export const members: Member[] = teamMembers.map((member) => ({
+  ...member,
+  photo: isPhotoUrl(member.photo) ? member.photo : teamPhoto(member.photo),
+}))
