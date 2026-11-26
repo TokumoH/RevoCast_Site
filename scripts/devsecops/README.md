@@ -83,20 +83,26 @@ continua bloqueando o push até o histórico ser reescrito. Push que só apaga r
 | Regra | Verificação | O que barra |
 |---|---|---|
 | `google-api-key`, `github-token`, `aws-access-key`, `private-key`, `slack-token`, `stripe-live-key`, `llm-api-key`, `jwt`, `bearer-token`, `url-credentials` (qualquer esquema: http, postgres, mongodb…) | check-doc-secrets | credencial em texto puro em qualquer arquivo que pode ir para o Git |
-| `secret-assignment` | check-doc-secrets | `NOME_KEY=valor` preenchido em `.env`/shell/lista; em código (`const apiKey: string = "…"`, camelCase ou snake_case) e YAML/JSON/objeto (`api_key: "…"`) só valor entre aspas com cara de token (16+ caracteres, letras e dígitos) ou senha com espaço. Só placeholders exatos passam (`<sua-chave>`, `example`, `your-api-key`, `changeme`) |
+| `secret-assignment` | check-doc-secrets | `NOME_KEY=valor` preenchido em `.env`/shell/lista; em código (`const apiKey: string = "…"`, camelCase ou snake_case) e YAML/JSON/objeto (`api_key: "…"`) só valor entre aspas com cara de token (16+ caracteres, letras e dígitos) ou senha com espaço. Só placeholders exatos passam (veja abaixo) |
 | `vote-code-list` | check-doc-secrets | 5 ou mais códigos `RV-XXXX-XXXX` distintos num arquivo, sem diferenciar maiúsculas (a lista fica em `private/`). Até 4 por arquivo passam como exemplo |
 | `forbidden-file` | check-doc-secrets | qualquer `.env*` (`.env`, `.env.local`, `.envrc`…; menos `.env.example`) ou `private/` versionados à força |
-| `missing-grant`, `stale-grant`, `unsupported-language` | rpc:grants-check | função em `api/` sem concessão, ou concessão de arquivo que não existe; função em Python/Go/Ruby (revisão manual) |
+| `missing-grant`, `stale-grant`, `unsupported-language` | rpc:grants-check | função em `api/` sem concessão, ou concessão de arquivo que não existe; função em Python/Go/Ruby (barreira definitiva: converter para TS ou estender esta verificação) |
 | `no-method-guard`, `method-not-granted`, `method-not-implemented`, `no-allow-header` | rpc:grants-check | métodos HTTP diferentes do concedido; 405 sem `Allow` |
 | `env-not-granted`, `secret-echo` | rpc:grants-check | variável de ambiente não declarada (inclui apelido `env = process.env` e desestruturação); variável com segredo dentro de `respond`/`console.*`/`.end`/`.json`/`.send`/`.write`, mesmo em várias linhas |
 | `cors-wildcard`, `error-detail-leak` | rpc:grants-check | CORS `*` (em `setHeader` ou objeto); `error.message`, `stack`, `${error}` ou `{ error: err }` enviado ao cliente |
 | `client-process-env`, `client-env-not-exposed`, `client-secret-env`, `bundle-env-leak` | data-api:check | segredo ou variável de servidor no bundle (`import.meta.env.X`, `['X']` ou desestruturado; `define`/`envPrefix`/`loadEnv(…, "")` no `vite.config`) |
-| `host-not-allowed`, `host-dynamic`, `insecure-url` | data-api:check | no servidor, qualquer URL literal fora de `ALLOWED_FETCH_HOSTS`; no navegador, URL literal (inclusive `//host`) nos argumentos de `fetch`, `new Request`, `sendBeacon`, `WebSocket`, `EventSource` (`new URL` e `window.open` não são consulta de rede); `http://` (o log mostra só o host) |
+| `host-not-allowed`, `host-dynamic`, `insecure-url` | data-api:check | no servidor, qualquer URL literal fora de `ALLOWED_FETCH_HOSTS`; no navegador, URL literal absoluta (inclusive `//host`) nos argumentos de `fetch`, `new URL`, `new Request`, `sendBeacon`, `WebSocket`, `EventSource` (`window.open` é navegação, não consulta); `http://` (o log mostra só o host) |
 | `xss-sink`, `sql-interpolation` | data-api:check | `dangerouslySetInnerHTML`, `innerHTML =`/`+=`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `setTimeout("…")`; SQL com `${}` na forma de instrução (`SELECT … FROM`, `INSERT INTO`, `UPDATE x SET`, `DELETE FROM`) |
 | `env-example-value`, `vote-hashes-*`, `public-vote-code`, `gitignore` | data-api:check | exemplo com segredo; arquivo de hashes com formato inválido; código em `public/`; `private/vote-codes.txt`, `.env` ou `.env.local` não ignorados pelo Git |
 | `vuln-critical`, `vuln-high`, `audit-unavailable` | check-deps-audit | dependência vulnerável; auditoria sem resposta |
 | `nothing-checked` | check-doc-secrets, data-api:check | nenhum arquivo lido (ex.: filtro quebrado): reprova em vez de dizer "nenhum problema" |
 | `push-scope` | pre-push (modo hook) | pasta suja ou branch enviada diferente do `HEAD` (tags não precisam) |
+
+**Placeholders aceitos** (valores que não contam como segredo): `<qualquer coisa>`, `[QUALQUER-COISA]`, `${VAR}`,
+`$VAR`, `$(comando)`, `example`, `exemplo`, `changeme`, `xxx…`, `***`, `...`, `your-api-key`/`sua-chave`/`seu-token`
+(com `-` ou `_`, opcionalmente `-aqui`/`-here`), `process.env.NOME` e `import.meta.env.NOME`. Em URL, senha `[…]`,
+`<…>` ou `$VAR` (como no modelo de conexão do Supabase). `your_youtube_api_key` **não** é aceito: use
+`YOUTUBE_API_KEY=` vazio ou `<sua-chave>`.
 
 Linha com exemplo proposital parecido com segredo: acrescente na mesma linha o marcador com o nome da regra liberada,
 por exemplo `devsecops:allow-secret:google-api-key`. Só aquela regra é liberada naquela linha.
@@ -113,7 +119,7 @@ Criar um endpoint novo `api/contato.ts` que aceita `POST`:
 ## Verificação
 
 - Todos os arquivos da pasta estão em "Onde"; nenhum item listado é inexistente; links relativos conferidos.
-- 108 testes em `devsecops.test.mjs`, incluindo a integração (o repositório atual passa nas três verificações locais),
+- 123 testes em `devsecops.test.mjs`, incluindo a integração (o repositório atual passa nas três verificações locais),
   um repositório Git temporário (histórico, merge, outro remoto) e a execução por symlink.
 - Simulação de ponta a ponta do hook num repositório descartável com remoto local (cenários na VER-002).
 - Sabotagens registradas na [VER-002](../../docs/verificacoes/VER-002-devsecops-e-base-de-testes.md).
@@ -122,7 +128,7 @@ Criar um endpoint novo `api/contato.ts` que aceita `POST`:
 
 - As regras são análise estática por padrões: segredo em formato desconhecido, código ofuscado, URL vinda de variável
   no navegador, `XMLHttpRequest.open` ou parêntese dentro de string (que encurta o trecho analisado) podem passar.
-  A remoção de comentários reconhece regex por heurística.
+  A remoção de comentários reconhece regex por heurística (regex logo depois de `)` é lido como divisão).
 - O histórico só é varrido no modo hook, e só nos commits enviados; o histórico já publicado foi varrido uma vez
   (2026-11-26, sem achados), mas não é revarrido.
 - `check-deps-audit` depende do registro npm (sem rede, reprova).

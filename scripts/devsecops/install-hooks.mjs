@@ -4,7 +4,7 @@
 // Desfazer: git config --unset core.hooksPath
 import { execFileSync } from "node:child_process"
 import { chmodSync, existsSync, readdirSync } from "node:fs"
-import { resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { root } from "./lib.mjs"
 
 try {
@@ -26,8 +26,9 @@ if (current && current !== ".githooks" && !force) {
   console.error(`✖ hooks:install: core.hooksPath já aponta para "${current}". Junte os hooks ou rode com --force para trocar.`)
   process.exit(1)
 }
-const gitHooksDir = execFileSync("git", ["rev-parse", "--git-path", "hooks"], { cwd: root, encoding: "utf8" }).trim()
-const existing = existsSync(resolve(root, gitHooksDir))
+// Pasta padrão de hooks (.git/hooks), não a do core.hooksPath atual (que pode já ser .githooks numa reinstalação).
+const gitHooksDir = join(execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim(), "hooks")
+const existing = current !== ".githooks" && existsSync(resolve(root, gitHooksDir))
   ? readdirSync(resolve(root, gitHooksDir)).filter((name) => !name.endsWith(".sample"))
   : []
 if (existing.length) {

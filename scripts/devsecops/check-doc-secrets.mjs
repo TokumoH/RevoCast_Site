@@ -23,14 +23,19 @@ export const SECRET_PATTERNS = [
   { rule: "stripe-live-key", regex: /\b[sr]k_live_[0-9A-Za-z]{16,}/g, message: "chave de produção do Stripe" },
   { rule: "llm-api-key", regex: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/g, message: "chave de API de LLM (OpenAI/Anthropic)" },
   { rule: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, message: "token JWT" },
-  { rule: "url-credentials", regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:[^\s/@"'`]+@[^\s"'`]+/gi, message: "usuário e senha dentro de URL (http, postgres, mongodb…)" },
-  { rule: "bearer-token", regex: /\bBearer[ \t]+[A-Za-z0-9._~+/-]{20,}=*/g, message: "token Bearer" },
+  // Senha de exemplo ([YOUR-PASSWORD], <senha>, $VAR, ${VAR}) não conta: é o formato do painel do Supabase.
+  { rule: "url-credentials", regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:(?!\[[^\]]*\]@|<[^>]*>@|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?@)[^\s/@"'`]+@[^\s"'`]+/gi, message: "usuário e senha dentro de URL (http, postgres, mongodb…)" },
+  // Token com letra e dígito; `Bearer SEU_TOKEN_AQUI` e `Bearer process.env.X` são exemplos, não segredo.
+  { rule: "bearer-token", regex: /\bBearer[ \t]+(?!process\.env\b)(?![A-Z0-9_]+\b)(?=[A-Za-z0-9._~+/-]*\d)(?=[A-Za-z0-9._~+/-]*[A-Za-z])[A-Za-z0-9._~+/-]{20,}=*/g, message: "token Bearer" },
 ]
 
 // Nome com cara de segredo. Em .env/shell só MAIÚSCULAS (convenção); em código também camelCase e snake_case
 // (apiKey, youtubeToken, api_key), por isso a flag "i" nos padrões de código.
 const SECRET_NAME = "[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD)[A-Z0-9_]*"
-const SECRET_NAME_ANY_CASE = "[A-Za-z0-9_]*(?:key|secret|token|password|passwd)[A-Za-z0-9_]*"
+// Em código, o nome precisa TERMINAR em key/token/secret/password (apiKey, youtube_token); "turkeyId" e
+// "keyboardShortcut" não casam. Chaves de cache/consulta/armazenamento são excluídas depois (NOT_SECRET_NAME).
+const SECRET_NAME_ANY_CASE = "[A-Za-z0-9_]*(?:key|secret|token|password|passwd)"
+const NOT_SECRET_NAME = /^(?:key|.*(?:storage|cache|query|sort|primary|foreign|map|hot|route|i18n|translation|react|list|row|item|group)_?key)$/i
 // Valor: entre aspas (pode ter espaço e #) ou sem aspas até o primeiro espaço (# grudado faz parte do valor, como no .env).
 const ENV_VALUE = `(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s"']+))`
 // [ \t]* em vez de \s*: \s também casa a quebra de linha e leria o valor da linha seguinte.
@@ -38,10 +43,10 @@ const ENV_VALUE = `(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s"']+))`
 const ASSIGN_ENV = new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?(?:export[ \\t]+)?(${SECRET_NAME})[ \\t]*=[ \\t]*${ENV_VALUE}`, "gm")
 // 2) Código (`const apiKey: string = "…"`) e YAML/JSON/objeto (`api_key: "…"`): só valor entre aspas com cara de token.
 //    Nomes como STORAGE_KEY = "revocast:voting:v2" são comuns e não são segredo.
-const ASSIGN_CODE = new RegExp(`(?:\\b(?:const|let|var)[ \\t]+(${SECRET_NAME_ANY_CASE})(?:[ \\t]*:[^=\\n]+)?[ \\t]*=|(?:^|[{,])[ \\t]*["']?(${SECRET_NAME_ANY_CASE})["']?[ \\t]*:)[ \\t]*["'\`]([^"'\`\\n]+)["'\`]`, "gmi")
+const ASSIGN_CODE = new RegExp(`(?:\\b(?:const|let|var)[ \\t]+(${SECRET_NAME_ANY_CASE})\\b(?:[ \\t]*:[^=\\n]+)?[ \\t]*=|(?:^|[{,])[ \\t]*["']?(${SECRET_NAME_ANY_CASE})["']?[ \\t]*:)[ \\t]*["'\`]([^"'\`\\n]+)["'\`]`, "gmi")
 const TOKEN_LIKE = /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_\-+/=.]{16,}$/
 // Placeholders exatos: um valor real que só COMEÇA com "example" ou "your-" não é liberado.
-const PLACEHOLDER = /^(?:<[^>]*>|\$\{[^}]*\}|\$[A-Z_]+|x{3,}|\*{3,}|\.{3,}|changeme|example|exemplo|(?:your|seu|sua|minha|meu)[-_](?:api[-_])?(?:key|token|secret|chave|senha|password|segredo)(?:[-_](?:here|aqui))?|process\.env\.[A-Z0-9_]+|import\.meta\.env\.[A-Z0-9_]+)$/i
+const PLACEHOLDER = /^(?:<[^>]*>|\[[^\]]*\]|\$\{[^}]*\}|\$\([^)]*\)|\$[A-Z_]+|x{3,}|\*{3,}|\.{3,}|changeme|example|exemplo|(?:your|seu|sua|minha|meu)[-_](?:api[-_])?(?:key|token|secret|chave|senha|password|segredo)(?:[-_](?:here|aqui))?|process\.env\.[A-Z0-9_]+|import\.meta\.env\.[A-Z0-9_]+)$/i
 
 // Código de votação no formato de scripts/vote-code.mjs (sem I, O, 0 e 1). O site aceita minúsculas (toUpperCase),
 // então a busca também ignora maiúsculas/minúsculas.
@@ -67,8 +72,11 @@ export function scanText(file, text) {
   }
   const seen = new Set()
   const assignments = [
-    ...[...text.matchAll(ASSIGN_ENV)].map((m) => ({ index: m.index, name: m[1], value: (m[2] ?? m[3] ?? m[4]).trim(), ok: (v) => v.length >= 8 })),
-    ...[...text.matchAll(ASSIGN_CODE)].map((m) => ({ index: m.index, name: m[1] ?? m[2], value: m[3], ok: (v) => TOKEN_LIKE.test(v) || (/\s/.test(v) && /\d/.test(v) && v.length >= 12 && /pass|senha/i.test(m[1] ?? m[2])) })),
+    // Valor com espaço (frase) só conta se tiver dígito: "gere um valor aleatório" é instrução, não senha.
+    ...[...text.matchAll(ASSIGN_ENV)].map((m) => ({ index: m.index, name: m[1], value: (m[2] ?? m[3] ?? m[4]).trim(), ok: (v) => v.length >= 8 && (!/\s/.test(v) || /\d/.test(v)) })),
+    ...[...text.matchAll(ASSIGN_CODE)]
+      .filter((m) => !NOT_SECRET_NAME.test(m[1] ?? m[2]))
+      .map((m) => ({ index: m.index, name: m[1] ?? m[2], value: m[3], ok: (v) => TOKEN_LIKE.test(v) || (/\s/.test(v) && /\d/.test(v) && v.length >= 12 && /pass/i.test(m[1] ?? m[2])) })),
   ]
   for (const { index, name, value, ok } of assignments) {
     const at = index + text.slice(index).indexOf(name)

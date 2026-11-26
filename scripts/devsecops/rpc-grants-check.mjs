@@ -76,7 +76,8 @@ export function checkEndpoint(file, source, grant) {
     return findings
   }
   if (!isJsLike(file)) {
-    add("unsupported-language", "função fora de JS/TS: as regras automáticas não se aplicam; revise à mão e documente")
+    // Barreira definitiva (sem liberação): o projeto é JS/TS; uma função em outra linguagem precisa de regras próprias antes.
+    add("unsupported-language", "função fora de JS/TS: não há regras automáticas para ela; converta para TS ou estenda o rpc:grants-check antes de publicar")
     return findings
   }
   if (!SUPPORTED_ACCESS.has(grant.access)) add("unsupported-access", `access "${grant.access}" não tem verificação implementada; revise antes de publicar`)

@@ -20,10 +20,11 @@ const VITE_BUILTIN_ENV = new Set(["BASE_URL", "MODE", "DEV", "PROD", "SSR"])
 const INSECURE_URL_ALLOW = [/^http:\/\/www\.w3\.org\//, /^http:\/\/localhost(?::\d+)?/, /^http:\/\/127\.0\.0\.1(?::\d+)?/]
 const SECRET_NAME = /(KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE)/
 /**
- * Chamadas do navegador que enviam ou buscam dados na rede. Fora de propósito: `new URL` (só analisa texto) e
- * `window.open` (navegação, como um link). `XMLHttpRequest.open` não é seguido (o projeto usa fetch).
+ * Chamadas do navegador que enviam ou buscam dados na rede. `new URL` entra porque é o jeito comum de montar o
+ * endereço de um fetch (`fetch(new URL(...))`, ou guardado numa variável); `new URL(caminho, base)` relativo não é
+ * acusado. Fora de propósito: `window.open` (navegação, como um link). `XMLHttpRequest.open` não é seguido.
  */
-const NETWORK_CALLS = String.raw`\bfetch|\bnew\s+Request|navigator\.sendBeacon|\bnew\s+WebSocket|\bnew\s+EventSource`
+const NETWORK_CALLS = String.raw`\bfetch|\bnew\s+URL|\bnew\s+Request|navigator\.sendBeacon|\bnew\s+WebSocket|\bnew\s+EventSource`
 /** Arquivos que o Vite usa para montar o bundle: configuração errada embute segredo no site. */
 const BUNDLE_CONFIG = /^vite\.config\.[cm]?[jt]s$/
 
@@ -96,7 +97,7 @@ export function checkDataFlow(file, source) {
   }
   // Só a forma de uma instrução SQL (SELECT … FROM, INSERT INTO, UPDATE x SET, DELETE FROM), para não acusar texto de
   // interface como `Delete ${name}?` ou `Update ${n} votos`.
-  const sqlShape = /\bSELECT\b[^`]*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b/i
+  const sqlShape = /\bSELECT\b[^`]*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b[^`]*\bSET\b|\bDELETE\s+FROM\b/i
   for (const m of text.matchAll(/`[^`]*\$\{[^`]*`/g)) {
     const shape = m[0].match(sqlShape)
     if (shape) add("sql-interpolation", `SQL (${shape[0].split(/\s+/)[0].toUpperCase()}) montado com interpolação; use consulta parametrizada`, m.index)

@@ -66,7 +66,9 @@ export function stripComments(source) {
   const out = source.split("")
   const n = source.length
   const blank = (from, to) => { for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " " }
-  const regexBefore = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof|\bcase|\bdo|\belse|\bin|\bof)\s*$/
+  // Sem "<" e ">": em JSX, `</a>` não é regex. Regex logo depois de ")" (ex.: `if (x) /re/.test(s)`) é lido como
+  // divisão; os dois casos são raros e ficam como limite conhecido.
+  const regexBefore = /(?:^|[(,=:[!&|?{};+\-*%~^]|\breturn|\btypeof|\bcase|\bdo|\belse|\bin|\bof)\s*$/
   // Pilha de contexto: "code" ou "tpl" (dentro de template); profundidade de chaves por ${ aberto.
   const stack = [{ mode: "code", braces: 0 }]
   let i = 0

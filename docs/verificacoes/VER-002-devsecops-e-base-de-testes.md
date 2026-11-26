@@ -9,7 +9,7 @@
 | Data | 2026-11-26 |
 | Usuário responsável | TokumoH (pedido) · Claude Code (execução autônoma) |
 | Status de implementação | implementado |
-| Commits | `629281a` (implementação, rodadas 1–3); commit seguinte com as correções da rodada 4 (`git log --format=%h -1 -- docs/verificacoes/VER-002-devsecops-e-base-de-testes.md`) |
+| Commits | `629281a` (implementação, rodadas 1–3); `90ce698` (correções da rodada 4); commit seguinte com as correções da rodada 6 (`git log --format=%h -1 -- docs/verificacoes/VER-002-devsecops-e-base-de-testes.md`) |
 | Arquivos | `package.json`, `package-lock.json`, `tsconfig.json`, `.gitignore`, `README.md`, `vitest.config.ts`, `scripts/devsecops/*` (10), `.githooks/*` (2), `tests/*` (2), 7 arquivos `src/**/*.test.ts`, `scripts/README.md`, `docs/**` (5) |
 
 ## Problema
@@ -44,7 +44,7 @@ foram adaptados à superfície real (veja "Por que esta solução").
      pasta limpa e que a branch enviada seja o `HEAD` (tags só têm o histórico varrido), varre o histórico dos commits
      enviados (inclusive merges) comparando só com o remoto de destino, e não roda nada quando o push só apaga refs.
 2. Hook versionado `.githooks/pre-push`, ativado por `npm run hooks:install` (opt-in).
-3. Base de testes com Vitest 5.1.0 + jsdom 31.0.0 + Testing Library: 175 testes em 9 arquivos.
+3. Base de testes com Vitest 5.1.0 + jsdom 31.0.0 + Testing Library: 190 testes em 9 arquivos.
 4. Pastas novas com README; `docs/verificacoes/` com modelo; README da raiz atualizado.
 
 ## Por que esta solução
@@ -89,15 +89,15 @@ foram adaptados à superfície real (veja "Por que esta solução").
 | [.gitignore](../../.gitignore#L1-L11) | 1–2, 9–11 | `node_modules` sem barra (ignora também symlink); ignora `.vitest/` e `coverage/` |
 | [README.md](../../README.md#L7-L35) | 9–35, 65–72 | requisitos de Node, comandos de teste e DevSecOps, árvore de pastas |
 | [vitest.config.ts](../../vitest.config.ts) | 1–18 | config dos testes (Node por padrão, jsdom por arquivo) |
-| [scripts/devsecops/lib.mjs](../../scripts/devsecops/lib.mjs) | 1–198 | utilitários comuns (lista pelo Git, comentários, chamadas multilinha, relatório) |
-| [scripts/devsecops/check-doc-secrets.mjs](../../scripts/devsecops/check-doc-secrets.mjs) | 1–181 | verificação de segredos, incluindo o histórico enviado |
-| [scripts/devsecops/rpc-grants-check.mjs](../../scripts/devsecops/rpc-grants-check.mjs) | 1–147 | verificação das concessões |
+| [scripts/devsecops/lib.mjs](../../scripts/devsecops/lib.mjs) | 1–200 | utilitários comuns (lista pelo Git, comentários, chamadas multilinha, relatório) |
+| [scripts/devsecops/check-doc-secrets.mjs](../../scripts/devsecops/check-doc-secrets.mjs) | 1–189 | verificação de segredos, incluindo o histórico enviado |
+| [scripts/devsecops/rpc-grants-check.mjs](../../scripts/devsecops/rpc-grants-check.mjs) | 1–148 | verificação das concessões |
 | [scripts/devsecops/rpc-grants.json](../../scripts/devsecops/rpc-grants.json) | 1–12 | concessão de `api/episodes.ts` (GET, público, `YOUTUBE_API_KEY`) |
-| [scripts/devsecops/data-api-check.mjs](../../scripts/devsecops/data-api-check.mjs) | 1–219 | verificação do caminho dos dados |
+| [scripts/devsecops/data-api-check.mjs](../../scripts/devsecops/data-api-check.mjs) | 1–220 | verificação do caminho dos dados |
 | [scripts/devsecops/check-deps-audit.mjs](../../scripts/devsecops/check-deps-audit.mjs) | 1–47 | auditoria de dependências |
-| [scripts/devsecops/pre-push.mjs](../../scripts/devsecops/pre-push.mjs) | 1–125 | orquestrador e modo hook |
-| [scripts/devsecops/install-hooks.mjs](../../scripts/devsecops/install-hooks.mjs) | 1–38 | ativa `core.hooksPath` (não sobrescreve outro sem `--force`; avisa hooks em `.git/hooks`) |
-| [scripts/devsecops/devsecops.test.mjs](../../scripts/devsecops/devsecops.test.mjs) | 1–460 | 108 testes das regras, incluindo integração, repositório Git temporário e execução por symlink |
+| [scripts/devsecops/pre-push.mjs](../../scripts/devsecops/pre-push.mjs) | 1–136 | orquestrador e modo hook |
+| [scripts/devsecops/install-hooks.mjs](../../scripts/devsecops/install-hooks.mjs) | 1–39 | ativa `core.hooksPath` (não sobrescreve outro sem `--force`; avisa hooks em `.git/hooks`) |
+| [scripts/devsecops/devsecops.test.mjs](../../scripts/devsecops/devsecops.test.mjs) | 1–499 | 123 testes das regras, incluindo integração, repositório Git temporário e execução por symlink |
 | [.githooks/pre-push](../../.githooks/pre-push) | 1–10 | hook (repassa nome e URL do remoto; falha se não houver `npm` no PATH) |
 | [tests/api-episodes.test.ts](../../tests/api-episodes.test.ts) | 1–110 | 10 testes da função serverless |
 | [src/domains/voting/useVotings.test.ts](../../src/domains/voting/useVotings.test.ts) | 1–175 | 16 testes da votação |
@@ -125,7 +125,7 @@ Depois (com `npm run hooks:install`):
 git push ─(stdin: refs enviadas)→ .githooks/pre-push → pre-push.mjs --hook
    0 push-scope: pasta limpa e commit enviado = HEAD
    1 check-doc-secrets (+ histórico remoto..local)   2 rpc:grants-check   3 data-api:check
-   4 typecheck   5 test (175)   6 build   7 check-deps-audit
+   4 typecheck   5 test (190)   6 build   7 check-deps-audit
    └─ qualquer ✖ → push bloqueado, com a lista de problemas
 ```
 
@@ -270,8 +270,30 @@ Histórico real do repositório varrido uma vez (158 blocos de diff de todos os 
 | R8: só apagar branch remota, pasta suja | aprovado sem rodar nada ✔ |
 | `node_modules` symlink | ignorado ✔ |
 
-**Rodada 6: revisão independente só do diff da rodada 4.** Em andamento no commit das correções (feito antes do fim,
-como na rodada 4, para não perder trabalho no container efêmero). O resultado entra num commit seguinte.
+**Rodada 6: revisão independente só do diff da rodada 4 (`629281a..90ce698`).** Nenhum bloqueador; 4 should-fix e
+6 nits, todos tratados:
+
+| # | Achado | Gravidade | Tratamento |
+|---|---|---|---|
+| 1 | `git push origin refs/tags/x:refs/heads/y` atualizava uma branch sem as regras de branch (filtro olhava só a ref local) | should-fix | é tag só se for tag nos dois lados; teste e simulação (bloqueado) |
+| 2 | stdin ilegível ou vazio aprovava sem verificar nada | should-fix | falha de leitura ou stdin vazio reprova; sair cedo só quando há linhas e todas são remoções; teste |
+| 3 | tirar `new URL` das chamadas de rede abria falso negativo (`const u = new URL("https://evil…"); fetch(u)`) | should-fix | `new URL` voltou (`new URL(caminho, base)` relativo nunca foi acusado); teste |
+| 4 | falsos positivos novos: senha de exemplo do Supabase (`[YOUR-PASSWORD]`), `Bearer SEU_TOKEN`, `cacheKey`/`storageKey`/`turkeyId`, `"$(gh auth token)"`, frase sem dígito | should-fix | `url-credentials` ignora `[…]`, `<…>`, `$VAR`; Bearer exige letra e dígito e recusa MAIÚSCULAS_COM_SUBLINHADO e `process.env`; nome em código precisa terminar em key/token/secret/password, com lista de exclusão; `$(…)` e `[…]` são placeholders; frase com espaço só conta com dígito; 12 testes. Formatos aceitos documentados no README das regras |
+| n1 | reinstalar o hook dava aviso falso | nit | pasta padrão via `--git-common-dir`; sem aviso quando já é `.githooks`; simulado |
+| n2 | `UPDATE public.users SET … ${n}` e `UPDATE ${t} SET` passavam | nit | `UPDATE … SET` em qualquer forma; 2 testes |
+| n3 | testes de `${}` aninhado e escape em template passavam com o código quebrado | nit | casos novos; as duas sabotagens agora reprovam |
+| n4 | em JSX, `</a>` era lido como regex | nit | `<` e `>` fora da heurística; teste. Regex logo depois de `)` continua como limite (Riscos) |
+| n5 | `unsupported-language` sem liberação, mas a doc falava em "revisão manual" | nit | documentado como barreira definitiva (converter para TS ou estender a verificação) |
+| n6 | remoto com `/` no nome cai em `@all`; `--remotes=a/*` também casa `a/b` | nit | mantido (lado conservador ou caso exótico); registrado em Riscos |
+
+**Rodada 7: verificação das correções da rodada 6 (sem erro).**
+
+- 190 testes passando em 9 arquivos; os 3 verificadores locais aprovados.
+- 16 sabotagens, todas pegas: cada correção desfeita reprova pelo menos um teste. Duas guardas que no começo eram
+  redundantes (Bearer em maiúsculas, `$(…)`) ganharam caso próprio; a do `${}` aninhado ganhou um caso com crase
+  dentro de string em `${…}`.
+- Simulação: tag enviada para branch com pasta suja foi bloqueada; tag comum em commit antigo foi aprovada; reinstalar
+  o hook não deu aviso.
 
 ## Riscos
 
@@ -299,3 +321,5 @@ como na rodada 4, para não perder trabalho no container efêmero). O resultado 
 - `layout.test.ts` repete as constantes do layout (55px por letra, `GAP` 12, margens 16/44/14): se o layout mudar, o
   teste precisa ser ajustado junto.
 - Quando o hook não está instalado (ex.: neste ambiente de sessão), o push não passa por nenhuma verificação local.
+- Remoto com `/` no nome cai na varredura do histórico inteiro (mais lenta, não menos segura); `--remotes=a/*` também
+  casa refs de um remoto chamado `a/b`, o que poderia excluir commits por engano (caso exótico).

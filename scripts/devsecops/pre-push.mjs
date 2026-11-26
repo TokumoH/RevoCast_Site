@@ -34,17 +34,20 @@ const ZERO = /^0+$/
 export function parsePushRefs(stdin, remote = "") {
   const pushed = []
   const ranges = []
+  let lines = 0
   const namedRemote = /^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(remote)
   for (const line of stdin.split(/\r?\n/)) {
     const [localRef, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/)
-    if (!localSha || ZERO.test(localSha)) continue // linha vazia ou remoção de branch: nada é enviado
+    if (!localSha) continue // linha vazia
+    lines += 1
+    if (ZERO.test(localSha)) continue // remoção de ref: nada é enviado
     pushed.push({ localRef, localSha, remoteRef })
     // Ref nova no remoto: só o que ainda não está em nenhuma branch DESTE remoto (um fork privado não conta).
     // Sem espaço no texto, para passar como um argumento só também no Windows.
     if (!remoteSha || ZERO.test(remoteSha)) ranges.push(namedRemote ? `${localSha}@new:${remote}` : `${localSha}@all`)
     else ranges.push(`${remoteSha}..${localSha}`)
   }
-  return { pushed, ranges }
+  return { pushed, ranges, lines }
 }
 
 /**
@@ -54,7 +57,9 @@ export function parsePushRefs(stdin, remote = "") {
  */
 export function checkPushMatchesDisk({ pushed, status, head, commitOf }) {
   const problems = []
-  const branches = pushed.filter(({ localRef }) => !localRef.startsWith("refs/tags/"))
+  // Só é "tag" se for tag dos dois lados: `git push origin refs/tags/x:refs/heads/y` atualiza uma BRANCH.
+  const isTag = ({ localRef, remoteRef = "" }) => localRef.startsWith("refs/tags/") && remoteRef.startsWith("refs/tags/")
+  const branches = pushed.filter((ref) => !isTag(ref))
   if (branches.length && status.trim() !== "") {
     problems.push("a pasta de trabalho tem mudanças não commitadas ou arquivos novos; commit, stash ou .gitignore antes do push (as verificações rodam sobre o disco)")
   }
@@ -81,6 +86,11 @@ export function run({ hook = false, stdin = "", remote = "", steps = STEPS, git 
   let ranges = []
   if (hook) {
     const parsed = parsePushRefs(stdin, remote)
+    if (parsed.lines === 0) {
+      // O Git sempre manda ao menos uma linha por ref; stdin vazio é falha de leitura, e falha não aprova.
+      console.error("✖ pre-push: o Git não informou o que vai ser enviado (stdin vazio); push bloqueado.")
+      return 1
+    }
     if (parsed.pushed.length === 0) {
       console.log("✔ pre-push: nada é enviado (só remoção de refs); nenhuma verificação necessária.")
       return 0
@@ -118,7 +128,8 @@ if (isMain(import.meta.url)) {
     try {
       stdin = readFileSync(0, "utf8")
     } catch {
-      stdin = ""
+      console.error("✖ pre-push: não foi possível ler as refs enviadas (stdin); push bloqueado.")
+      process.exit(1)
     }
   }
   process.exit(run({ hook, stdin, remote }))
