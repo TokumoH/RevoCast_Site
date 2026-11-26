@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
-import { isPhotoUrl, memberLimits, parseMembersText, resolveMembers } from "./members-source"
+import { isPhotoUrl, parseMembersText, resolveMembers } from "./members-source"
 
 const fileText = readFileSync(resolve(__dirname, "members.json"), "utf8")
 
@@ -36,7 +36,7 @@ describe("parseMembersText: JSON", () => {
     ["campo desconhecido", '[{"name":"Ana","role":"x","foto":"a.jpg"}]', /campo desconhecido "foto"/],
     ["campo que não é texto", '[{"name":"Ana","role":7}]', /"role" precisa ser texto/],
     ["item que não é objeto", '["Ana"]', /campo desconhecido "invalid"/],
-    ["nome longo demais", JSON.stringify([{ name: "a".repeat(memberLimits.name + 1), role: "x" }]), /mais de 60 letras/],
+    ["nome longo demais", JSON.stringify([{ name: "a".repeat(61), role: "x" }]), /mais de 60 letras/],
     ["Instagram com link", '[{"name":"Ana","role":"x","instagram":"instagram.com/ana"}]', /Instagram .* inválido/],
   ])("recusa %s", (_case, text, message) => {
     const result = parseMembersText(text, "file")
@@ -45,14 +45,42 @@ describe("parseMembersText: JSON", () => {
   })
 
   it.each([
-    ["caminho com pasta (../)", "../../private/x.jpg"],
-    ["subpasta", "fotos/ana.jpg"],
-    ["extensão que não é imagem", "ana.html"],
-    ["link sem HTTPS", "http://exemplo.com/ana.jpg"],
-    ["javascript:", "javascript:alert(1)"],
-  ])("recusa foto: %s", (_case, photo) => {
+    ["caminho com pasta (../)", "../../private/x.jpg", /foto ".*" inválida/],
+    ["subpasta", "fotos/ana.jpg", /foto ".*" inválida/],
+    ["barra invertida", "fotos\\ana.jpg", /foto ".*" inválida/],
+    ["dois-pontos", "c:ana.jpg", /foto ".*" inválida/],
+    ["porcentagem", "ana%2F.jpg", /foto ".*" inválida/],
+    ["aspas", 'an"a.jpg', /foto ".*" inválida/],
+    ["interrogação", "ana?.jpg", /foto ".*" inválida/],
+    ["extensão que não é imagem", "ana.html", /foto ".*" inválida/],
+    ["link sem HTTPS", "http://exemplo.com/ana.jpg", /sem HTTPS/],
+    ["link sem host", "https://", /link da foto inválido/],
+    ["javascript:", "javascript:alert(1)", /foto ".*" inválida/],
+    ["caminho longo (301 letras)", `${"a".repeat(297)}.jpg`, /caminho longo/],
+    ["link com host sem domínio", "https://x/a.jpg", /link da foto inválido/],
+  ])("recusa foto: %s", (_case, photo, message) => {
     const result = parseMembersText(JSON.stringify([{ name: "Ana", role: "x", photo }]), "file")
-    expect(result.errors).toHaveLength(1)
+    expect(result.errors).toEqual([expect.stringMatching(message)])
+  })
+
+  it.each([
+    // Números fixos (não memberLimits): se o limite mudar, o teste tem que mudar junto, de propósito.
+    ["role", { name: "Ana", role: "r".repeat(61) }, /função com mais de 60/],
+    ["tagline", { name: "Ana", role: "x", tagline: "t".repeat(141) }, /frase com mais de 140/],
+  ])("recusa %s acima do limite e aceita no limite", (_field, item, message) => {
+    expect(parseMembersText(JSON.stringify([item]), "file").errors).toEqual([expect.stringMatching(message)])
+    const atLimit = { ...item, [_field]: String(item[_field as keyof typeof item]).slice(0, -1) }
+    expect(parseMembersText(JSON.stringify([atLimit]), "file").errors).toEqual([])
+  })
+
+  it("recusa mais de 200 integrantes", () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ name: `P${i}`, role: "x" }))
+    expect(parseMembersText(JSON.stringify(many), "file").errors).toEqual([expect.stringMatching(/mais de 200 integrantes/)])
+    expect(parseMembersText(JSON.stringify(many.slice(1)), "file").errors).toEqual([])
+  })
+
+  it.each(["ana?x=1", 'an"a', "ana souza", "a".repeat(31), "https://instagram.com/ana"])("recusa Instagram %j", (instagram) => {
+    expect(parseMembersText(JSON.stringify([{ name: "Ana", role: "x", instagram }]), "file").errors).toEqual([expect.stringMatching(/Instagram .* inválido/)])
   })
 
   it("aceita foto como arquivo de public/images/team/ ou link https://", () => {
@@ -97,6 +125,16 @@ describe("parseMembersText: formato de linha (painel da Vercel)", () => {
         { name: "Bruno", role: "Edição", photo: "" },
       ],
     })
+  })
+
+  it("linha começando com [ é formato de linha, não JSON", () => {
+    const { members, errors } = parseMembersText("[Convidado] Ana | Apresentação\nBruno | Edição", "env")
+    expect(errors).toEqual([])
+    expect(members.map((m) => m.name)).toEqual(["[Convidado] Ana", "Bruno"])
+  })
+
+  it("| sobrando no fim é ignorado, um ou vários", () => {
+    expect(parseMembersText("Ana | x |\nBia | y | | | | | |", "env").errors).toEqual([])
   })
 
   it("aponta o número da linha e recusa campos a mais", () => {

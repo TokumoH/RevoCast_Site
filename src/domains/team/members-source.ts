@@ -19,6 +19,15 @@ const FIELDS = ["name", "role", "photo", "tagline", "instagram"] as const
 const PHOTO_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]*\.(?:jpe?g|png|webp|avif|gif|svg)$/i
 const INSTAGRAM = /^[A-Za-z0-9._]{1,30}$/
 
+function validHttpsUrl(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === "https:" && url.hostname.includes(".")
+  } catch {
+    return false
+  }
+}
+
 /** true quando a foto é um link (não um arquivo em public/images/team/). */
 export const isPhotoUrl = (photo: string) => /^https:\/\//i.test(photo)
 
@@ -49,6 +58,7 @@ function validate(raw: Record<string, unknown>, where: string): { member?: Membe
   if (photo) {
     if (photo.length > memberLimits.photo) errors.push(`${where}: foto com caminho longo demais`)
     else if (/^http:\/\//i.test(photo)) errors.push(`${where}: link da foto sem HTTPS (${photo.slice(0, 40)}…)`)
+    else if (isPhotoUrl(photo) && !validHttpsUrl(photo)) errors.push(`${where}: link da foto inválido (${photo.slice(0, 40)})`)
     else if (!isPhotoUrl(photo) && !PHOTO_FILE.test(photo)) {
       errors.push(`${where}: foto "${photo}" inválida; use só o nome do arquivo de public/images/team/ (jpg, png, webp, avif, gif ou svg, sem pastas) ou um link https://`)
     }
@@ -75,6 +85,7 @@ function parseLines(text: string): Array<{ raw: Record<string, unknown>; where: 
     .filter(({ line }) => line && !line.startsWith("#"))
     .map(({ line, n }) => {
       const parts = line.split("|").map((p) => p.trim())
+      while (parts.length > 1 && parts[parts.length - 1] === "") parts.pop() // "|" sobrando no fim não conta
       const raw: Record<string, unknown> = { name: parts[0], role: parts[1], photo: parts[2], tagline: parts[3], instagram: parts[4] }
       if (parts.length > FIELDS.length) raw.extra = parts.slice(FIELDS.length).join(" | ")
       for (const key of Object.keys(raw)) if (raw[key] === undefined || raw[key] === "") delete raw[key]
@@ -86,7 +97,9 @@ function parseLines(text: string): Array<{ raw: Record<string, unknown>; where: 
 export function parseMembersText(text: string, source: MembersResult["source"]): MembersResult {
   const trimmed = text.trim()
   let entries: Array<{ raw: Record<string, unknown>; where: string }>
-  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+  // Começa com [ ou { e a primeira linha não tem "|": é JSON. ("[Convidado] Ana | …" é formato de linha.)
+  const looksJson = (trimmed.startsWith("[") || trimmed.startsWith("{")) && !trimmed.split(/\r?\n/)[0].includes("|")
+  if (looksJson) {
     let data: unknown
     try {
       data = JSON.parse(trimmed)

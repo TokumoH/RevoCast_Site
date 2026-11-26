@@ -295,7 +295,7 @@ A lista de integrantes é lida **no build**, de uma destas fontes (a primeira qu
 
 | Fonte | Quando usar | Como |
 |---|---|---|
-| 1. Variável `TEAM_MEMBERS` na Vercel | trocar a equipe pelo painel, sem commit | **Project Settings > Environment Variables**, nome `TEAM_MEMBERS`, valor no formato abaixo; depois **Redeploy**. Preenchida, ela substitui o arquivo inteiro. |
+| 1. Variável `TEAM_MEMBERS` na Vercel | trocar a equipe pelo painel, sem commit | **Project Settings > Environment Variables**, nome `TEAM_MEMBERS`, valor no formato abaixo; depois **Redeploy**. Preenchida, ela substitui o arquivo inteiro. A variável vale **por ambiente**: marque Production **e** Preview se quiser a mesma equipe nos dois (senão o preview usa o `members.json`). |
 | 2. Arquivo `src/domains/team/members.json` | padrão, versionado no Git | edite o arquivo e publique. |
 
 Formato de linha (o mais fácil de digitar no painel; uma pessoa por linha, campos separados por `|`):
@@ -306,6 +306,9 @@ Ana Souza | Apresentação | ana.jpg | Sempre com a pauta na mão. | ana.souza
 Bruno Lima | Edição de vídeo | bruno.webp
 Caio Reis | Áudio | https://exemplo.com/caio.jpg | | caio.reis
 ```
+
+Se o painel não guardar bem um valor de várias linhas, use o JSON numa linha só:
+`[{"name":"Ana Souza","role":"Apresentação","photo":"ana.jpg"},{"name":"Bruno Lima","role":"Edição de vídeo"}]`.
 
 Formato JSON (o mesmo do `members.json`; também aceito na variável):
 
@@ -322,7 +325,7 @@ Formato JSON (o mesmo do `members.json`; também aceito na variável):
 | **Remover** uma pessoa | Apague a linha (ou o item). |
 | **Mudar a ordem** | A ordem da lista é a ordem na página (da esquerda para a direita, de cima para baixo). |
 | **Trocar a foto** de alguém | Salve a imagem em `public/images/team/` (ideal vertical 4:5, ex. 800×1000; jpg, png, webp, avif, gif ou svg) e escreva só o nome do arquivo, sem pastas. Também vale um link `https://`. Vazio = espaço reservado. |
-| Testar no computador | `TEAM_MEMBERS` em `.env.local` (veja `.env.example`) ou edite o `members.json`; com `npm run dev`, editar o arquivo recarrega a página. |
+| Testar no computador | `TEAM_MEMBERS` em `.env.local` (veja `.env.example`) ou edite o `members.json`; com `npm run dev`, salvar o `members.json` recarrega a página. Mudou o `.env.local`? Reinicie o `npm run dev`. No `.env.local`, `$PALAVRA` é trocado pelo valor da variável do computador: use aspas simples (`TEAM_MEMBERS='…'`) ou escreva `\$`. Na Vercel isso não acontece. |
 | Trocar a **foto de toda a equipe** | Substitua `public/images/team/equipeToda.jpeg` (ou mude `images.team.group` em `src/shared/config/images.ts`). O enquadramento é `object-position` em `.team-hero__photo img` (`team.css`). |
 | Mudar textos do topo, da seção e da faixa | `teamCopy` e `teamTicker` em `src/domains/team/data.ts`. |
 
@@ -331,7 +334,9 @@ Regras (conferidas no build):
 - `name` (nome) e `role` (função) são obrigatórios, com até 60 letras; frase até 140; Instagram é só o usuário (o `@` é retirado).
 - **Lista inválida faz o build falhar**, com a lista de problemas e a linha de cada um, em vez de publicar a página errada.
   No painel da Vercel, o erro aparece no log do deploy, e o site anterior continua no ar.
-- Foto local que não existe gera **aviso** no build, e a página mostra o espaço reservado.
+- Foto local que não existe gera **aviso** no build, e a página mostra o espaço reservado. Se só as maiúsculas/minúsculas
+  diferem (`Ana.JPG` × `ana.jpg`), o aviso diz isso: no computador pode funcionar, mas na Vercel (Linux) a foto não carrega.
+- `[Convidado] Ana | …` é formato de linha (só é JSON se a primeira linha não tiver `|`); `|` sobrando no fim é ignorado.
 - `TEAM_MEMBERS` **não é segredo**: nomes, funções e fotos vão para o site público. Não coloque dados pessoais além disso.
 - Quem monta a lista: [`vite-plugins/team-members.ts`](vite-plugins/README.md); quem valida: `src/domains/team/members-source.ts`.
 

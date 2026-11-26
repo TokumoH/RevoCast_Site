@@ -47,7 +47,7 @@ fabricação fora de `src/`. A validação continua no domínio `team` (DDD), pu
 | Arquivo | O que contém |
 |---|---|
 | [team-members.ts](team-members.ts) | módulo virtual `virtual:team-members`: `TEAM_MEMBERS` ou `members.json`, validação, erro de build, aviso de foto ausente |
-| [team-members.test.ts](team-members.test.ts) | 7 testes do plugin (projeto falso em pasta temporária) |
+| [team-members.test.ts](team-members.test.ts) | 9 testes do plugin (projeto falso em pasta temporária e servidor de dev real) |
 | README.md | este arquivo |
 
 ## Lógica
@@ -72,7 +72,7 @@ O site sai com 2 cards ("Equipe · 2 integrantes"). Com `TEAM_MEMBERS='Ana'`, o 
 
 ## Verificação
 
-Arquivos listados em "Onde"; links conferidos; 7 testes do plugin; builds reais com variável válida, inválida e com foto ausente (VER-003).
+Arquivos listados em "Onde"; links conferidos; 9 testes do plugin (inclui recarga num servidor de dev real); builds reais com variável válida, inválida e com foto ausente (VER-003).
 
 ## Riscos
 

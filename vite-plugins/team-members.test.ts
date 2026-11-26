@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { createServer } from "vite"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import { ENV_NAME, missingPhotos, moduleCode, teamMembersPlugin, VIRTUAL_ID } from "./team-members"
 
@@ -29,7 +30,7 @@ describe("teamMembersPlugin", () => {
     expect(load().resolved).toBe(`\0${VIRTUAL_ID}`)
   })
 
-  it("sem variável, entrega o members.json e observa o arquivo (recarga no dev)", () => {
+  it("sem variável, entrega o members.json e observa o arquivo (build --watch)", () => {
     const { code, ctx } = load()
     expect(membersOf(code)).toEqual([{ name: "Ana", role: "Apresentação", photo: "ana.jpg" }])
     expect(code).toContain("origem: src/domains/team/members.json")
@@ -55,6 +56,11 @@ describe("teamMembersPlugin", () => {
     expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining("Dani: dani.jpg"))
   })
 
+  it("foto com maiúsculas diferentes do arquivo avisa que não carrega na Vercel", () => {
+    const { ctx } = load({ [ENV_NAME]: "Ana | x | ANA.jpg" })
+    expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining('existe "ana.jpg"'))
+  })
+
   it("link https:// não é conferido no disco", () => {
     expect(missingPhotos({ source: "env", errors: [], members: [{ name: "E", role: "x", photo: "https://x.com/e.jpg" }] }, root)).toEqual([])
   })
@@ -63,4 +69,32 @@ describe("teamMembersPlugin", () => {
     const code = moduleCode({ source: "env", errors: [], members: [{ name: '"; alert(1); "', role: "</script>", photo: "" }] })
     expect(membersOf(code)).toEqual([{ name: '"; alert(1); "', role: "</script>", photo: "" }])
   })
+})
+
+describe("servidor de dev real (npm run dev)", () => {
+  it("editar o members.json troca a lista sem reiniciar o servidor", async () => {
+    const server = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [teamMembersPlugin({ root, readEnv: () => ({}) })],
+      server: { port: 0, ws: false },
+    })
+    try {
+      const env = server.environments.client
+      const read = async () => (await env.transformRequest(VIRTUAL_ID))?.code ?? ""
+      expect(await read()).toContain("Ana")
+      writeFileSync(join(root, "src/domains/team/members.json"), JSON.stringify([{ name: "Zoe", role: "Câmera", photo: "" }]))
+      let code = ""
+      for (let i = 0; i < 40 && !code.includes("Zoe"); i++) {
+        await new Promise((r) => setTimeout(r, 100))
+        code = await read()
+      }
+      expect(code).toContain("Zoe")
+      expect(code).not.toContain("Ana")
+    } finally {
+      writeFileSync(join(root, "src/domains/team/members.json"), JSON.stringify([{ name: "Ana", role: "Apresentação", photo: "ana.jpg" }]))
+      await server.close()
+    }
+  }, 15000)
 })
