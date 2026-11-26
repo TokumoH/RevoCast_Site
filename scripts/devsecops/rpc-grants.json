@@ -1,0 +1,12 @@
+{
+  "$comment": "Concessões das funções serverless em api/ (cada arquivo vira um endpoint público na Vercel). Todo arquivo em api/ precisa de uma entrada aqui; o rpc:grants-check compara este manifesto com o código.",
+  "endpoints": {
+    "api/episodes.ts": {
+      "route": "/api/episodes",
+      "methods": ["GET"],
+      "access": "public",
+      "env": ["YOUTUBE_API_KEY"],
+      "reason": "Lista vídeos e estatísticas do canal do YouTube; só leitura, sem dados pessoais. A chave fica no servidor."
+    }
+  }
+}

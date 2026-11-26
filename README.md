@@ -6,15 +6,32 @@ Feito com **React + Vite + TypeScript**, em estilo "colagem de adesivos" com hum
 
 ## Como rodar
 
-Requisitos: Node.js 20+ e npm.
+Requisitos: npm e Node.js 20.19+ para rodar e gerar o site (exigência do Vite 8). Para os testes e o `pre-push`,
+Node.js 22.22.2+ ou 24.15+ (exigência do jsdom 31; o Vitest 5 pede 22.12+).
 
 ```bash
 npm install        # instala as dependências
 npm run dev        # servidor de desenvolvimento (http://localhost:5173)
 npm run typecheck  # checa os tipos
+npm test           # roda os testes automatizados (Vitest)
 npm run build      # gera a versão final em dist/
 npm run preview    # serve o conteúdo de dist/ localmente
 ```
+
+### Verificações de segurança (DevSecOps)
+
+```bash
+npm run hooks:install      # uma vez por clone: roda o pre-push antes de cada git push (exige pasta limpa e varre os commits enviados)
+npm run pre-push           # roda todas as verificações abaixo, mais typecheck, testes e build
+npm run check-doc-secrets  # credenciais e códigos de votação em texto puro
+npm run rpc:grants-check   # cada função em api/ tem concessão em scripts/devsecops/rpc-grants.json
+npm run data-api:check     # segredos no navegador, hosts consultados, XSS, .gitignore, formato do arquivo de hashes
+npm run check-deps-audit   # vulnerabilidades altas ou críticas nas dependências (npm audit)
+```
+
+Detalhes das regras em [`scripts/devsecops/README.md`](scripts/devsecops/README.md). Cada mudança no código tem um registro
+em [`docs/verificacoes/`](docs/verificacoes/README.md). Testes ficam ao lado do módulo testado (`*.test.ts`); os da função
+serverless ficam em [`tests/`](tests/README.md), porque a Vercel publica todo arquivo de `api/` como rota.
 
 Para publicar na Vercel, conecte o repositório ao projeto. O arquivo `vercel.json` configura o build Vite e a pasta `dist`; a função em `api/episodes.ts` é publicada como `/api/episodes`.
 
@@ -45,8 +62,14 @@ revocast-site/
 ├── index.html                 # Shell HTML: título, descrição, fontes e favicon
 ├── vite.config.ts             # Configuração do Vite (alias "@" aponta para src/)
 ├── vercel.json                # Build Vite e diretório de saída na Vercel
+├── vitest.config.ts           # Configuração dos testes (reaproveita o vite.config.ts)
 ├── api/
 │   └── episodes.ts            # Função serverless que consulta a playlist do YouTube
+├── tests/                     # Testes que não podem ficar ao lado do código (ex.: os de api/)
+├── scripts/                   # Ferramentas de terminal: códigos da votação e verificações DevSecOps
+├── .githooks/                 # Hook pre-push versionado (ativar com npm run hooks:install)
+├── docs/
+│   └── verificacoes/          # Um registro por mudança (problema, solução, prova e riscos)
 ├── public/
 │   └── images/                # TODAS as imagens, em pastas por domínio
 │       ├── brand/             #   logo.png

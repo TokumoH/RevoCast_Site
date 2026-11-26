@@ -1,0 +1,5 @@
+#!/bin/sh
+# Hook versionado: roda as verificações DevSecOps antes de cada git push.
+# O Git passa no stdin as refs enviadas; o pre-push.mjs usa isso para varrer os commits e conferir o escopo.
+# Ativar neste clone: npm run hooks:install
+exec npm run --silent pre-push -- --hook

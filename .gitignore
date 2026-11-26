@@ -5,6 +5,9 @@ build/
 .env*
 !.env.example
 .vite/
+# Relatórios do Vitest (o --reporter=json grava em .vitest/json/) e de cobertura
+.vitest/
+coverage/
 vite.config.*.timestamp-*
 *.tsbuildinfo
 *-debug.log*
