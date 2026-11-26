@@ -9,7 +9,7 @@
 | Usuário responsável | TokumoH · Claude Code (execução) |
 | Status | ativo |
 | Commits | commit da [VER-002](VER-002-devsecops-e-base-de-testes.md) |
-| Arquivos | 4 + README (listados em "Onde") |
+| Arquivos | 5 + README (listados em "Onde") |
 
 ## Propósito
 
@@ -48,6 +48,7 @@ garante as mesmas seções em todos os registros.
 | [VER-001-remover-useprojects-morto.md](VER-001-remover-useprojects-morto.md) | remover `useProjects.ts`, código morto que quebrava o typecheck (implementado) |
 | [VER-002-devsecops-e-base-de-testes.md](VER-002-devsecops-e-base-de-testes.md) | scripts DevSecOps, hook `pre-push` e base de testes com Vitest (implementado) |
 | [VER-003-equipe-configuravel-no-build.md](VER-003-equipe-configuravel-no-build.md) | integrantes da página Equipe vindos de `TEAM_MEMBERS` (Vercel) ou `members.json`, no build (implementado) |
+| [VER-004-readstore-sem-perda-de-votacoes.md](VER-004-readstore-sem-perda-de-votacoes.md) | dado salvo parcialmente corrompido não apaga mais as votações nem os códigos usados (implementado) |
 | README.md | este arquivo |
 
 ## Lógica
@@ -58,7 +59,7 @@ garante as mesmas seções em todos os registros.
 
 ## Exemplo
 
-Próximo registro: `cp _modelo-registro-de-correcao.md VER-004-<assunto>.md`, preencher e acrescentar uma linha em "Onde".
+Próximo registro: `cp _modelo-registro-de-correcao.md VER-005-<assunto>.md`, preencher e acrescentar uma linha em "Onde".
 
 ## Verificação
 

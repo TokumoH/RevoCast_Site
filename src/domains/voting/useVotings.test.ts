@@ -143,6 +143,91 @@ describe("useVotings: voto com código", () => {
   })
 })
 
+describe("useVotings: dado corrompido não apaga a apuração", () => {
+  const used = () => hashLikeGenerator("RV-WXYZ-6789")
+  const validVoting = { id: "boa", title: "Feira", createdAt: 1, projects: [{ id: 1, name: "A", image: "", votes: 4 }] }
+  const brokenVoting = { id: "ruim", title: "Outra", createdAt: 2, projects: [{ id: 1, name: "B", image: "", votes: 2 }, { id: 2, name: "C", image: "", votes: -1 }] }
+
+  it("um projeto inválido não descarta as outras votações nem os códigos usados", async () => {
+    stubHashes()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] }))
+    const { result } = await setup()
+    expect(result.current.votings.map((v) => v.id)).toEqual(["boa", "ruim"])
+    expect(result.current.votings[1].projects).toEqual([{ id: 1, name: "B", image: "", votes: 2 }])
+    await expect(result.current.vote("boa", 1, "RV-WXYZ-6789")).rejects.toThrow("já foi utilizado")
+  })
+
+  it("depois da próxima gravação, os dados válidos e os códigos usados continuam salvos", async () => {
+    stubHashes()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] }))
+    const { result } = await setup()
+    act(() => { result.current.createVoting("Nova") })
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
+    expect(saved.votings.map((v: { id: string }) => v.id)).toEqual(["boa", "ruim", expect.any(String)])
+    expect(saved.usedCodes).toEqual([used()])
+  })
+
+  it("guarda uma cópia do dado original antes de descartar qualquer parte", async () => {
+    stubHashes()
+    const raw = JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] })
+    localStorage.setItem(STORAGE_KEY, raw)
+    await setup()
+    const backups = Object.keys(localStorage).filter((k) => k.startsWith(`${STORAGE_KEY}:backup:`))
+    expect(backups).toHaveLength(1)
+    expect(localStorage.getItem(backups[0])).toBe(raw)
+  })
+
+  it("JSON quebrado: guarda cópia e recupera os códigos usados (hashes) do texto", async () => {
+    stubHashes()
+    const raw = `{"votings":[{"id":"x"`  + `], "usedCodes":["${used()}"`
+    localStorage.setItem(STORAGE_KEY, raw)
+    const { result } = await setup()
+    expect(result.current.votings).toEqual([])
+    const backups = Object.keys(localStorage).filter((k) => k.startsWith(`${STORAGE_KEY}:backup:`))
+    expect(backups.map((k) => localStorage.getItem(k))).toEqual([raw])
+    const id = await createWithProjects(result, "Nova", 1)
+    await expect(result.current.vote(id, 1, "RV-WXYZ-6789")).rejects.toThrow("já foi utilizado")
+  })
+
+  it("recarregar a página não cria uma cópia nova a cada vez (a versão limpa é gravada na primeira leitura)", async () => {
+    stubHashes()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] }))
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      vi.setSystemTime(new Date("2026-11-26T10:00:00Z"))
+      await setup()
+      vi.setSystemTime(new Date("2026-11-26T10:05:00Z")) // horários diferentes: chaves de cópia diferentes
+      await setup()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(Object.keys(localStorage).filter((k) => k.startsWith(`${STORAGE_KEY}:backup:`))).toHaveLength(1)
+  })
+
+  it("sem espaço para a cópia: não sobrescreve o original ao abrir a página", async () => {
+    stubHashes()
+    const raw = JSON.stringify({ votings: [validVoting, brokenVoting], usedCodes: [used()] })
+    localStorage.setItem(STORAGE_KEY, raw)
+    const setItem = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key.includes(":backup:")) throw new DOMException("cheio", "QuotaExceededError")
+      return setItem.call(this, key, value)
+    })
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { result } = await setup()
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(raw)
+    expect(result.current.votings.map((v) => v.id)).toEqual(["boa", "ruim"])
+  })
+
+  it("dado válido não gera cópia de segurança", async () => {
+    stubHashes()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ votings: [validVoting], usedCodes: [] }))
+    await setup()
+    expect(Object.keys(localStorage).filter((k) => k.includes(":backup:"))).toEqual([])
+  })
+})
+
 describe("useVotings: dados salvos", () => {
   it("migra a votação única de versões antigas sem perder votos nem códigos usados", async () => {
     stubHashes()

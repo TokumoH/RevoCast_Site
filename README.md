@@ -283,6 +283,13 @@ Os nomes, imagens, contagens de votos e códigos consumidos ficam salvos no nave
 
 Esta é uma barreira simples contra a reutilização acidental de códigos, não um sistema antifraude robusto. Como a validação acontece no navegador e os resultados ficam no armazenamento local, alguém com conhecimento técnico e acesso ao computador pode alterar os dados do navegador; limpar os dados do site também apagará a apuração. Os hashes evitam publicar os códigos em texto puro, mas não transformam o site em uma votação inviolável. Para uma competição informal de feira, com a organização controlando a distribuição dos códigos e mantendo o computador sob supervisão, essa solução evita a infraestrutura adicional.
 
+**Dados salvos com problema:** se uma parte do que o navegador guardou estiver corrompida (por exemplo, um projeto com
+votos inválidos ou uma gravação interrompida), o site descarta só a parte inválida e mantém as outras votações e a
+lista de códigos já usados. Antes de gravar a versão limpa, guarda uma cópia do texto original numa chave
+`revocast:voting:sessions:v2:backup:<data>` do `localStorage` (para recuperar à mão pelas ferramentas do navegador) e
+avisa no console. Se o texto inteiro estiver ilegível, os códigos já usados são recuperados dele, e eles continuam
+bloqueados.
+
 ## Página Equipe
 
 Aberta pelo link **Equipe** do cabeçalho (`#/equipe`). Topo: foto de toda a equipe com a logo do RevoCast por cima.

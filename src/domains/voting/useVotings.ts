@@ -1,74 +1,42 @@
 import { useCallback, useRef, useState } from "react"
 import type { Project, Voting } from "./model"
 import { votingLimits } from "./data"
+import { BACKUP_PREFIX, LEGACY_STORAGE_KEY, parseVotingStore, STORAGE_KEY, type VotingStore } from "./votingStore"
 
-const STORAGE_KEY = "revocast:voting:sessions:v2"
-const LEGACY_STORAGE_KEY = "revocast:voting:state:v1"
 let validHashesPromise: Promise<Set<string>> | null = null
 
-type VotingStore = { votings: Voting[]; usedCodes: string[] }
-type LegacyState = { projects?: unknown; usedCodes?: unknown }
-
-function isProject(value: unknown): value is Project {
-  if (!value || typeof value !== "object") return false
-  const p = value as Partial<Project>
-  return typeof p.id === "number" && typeof p.name === "string" &&
-    typeof p.image === "string" && typeof p.votes === "number" && Number.isFinite(p.votes) && p.votes >= 0
-}
-
-function isVoting(value: unknown): value is Voting {
-  if (!value || typeof value !== "object") return false
-  const v = value as Partial<Voting>
-  return typeof v.id === "string" && typeof v.title === "string" &&
-    typeof v.createdAt === "number" && Array.isArray(v.projects) && v.projects.every(isProject)
-}
-
+/**
+ * Lê o que está salvo. Se algo for descartado (item inválido ou texto corrompido), guarda antes uma cópia do texto
+ * original em `${BACKUP_PREFIX}<data>`, para a organização poder recuperar à mão; depois grava o resultado limpo.
+ */
 function readStore(): VotingStore {
+  let current: string | null = null
+  let legacy: string | null = null
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        // Compatibilidade com o formato intermediário: converte códigos usados por votação em uma lista global.
-        const sessions = parsed.filter(isVoting)
-        const legacyCodes = parsed.flatMap((entry) => {
-          if (!entry || typeof entry !== "object") return []
-          const usedCodes = (entry as { usedCodes?: unknown }).usedCodes
-          return Array.isArray(usedCodes) ? usedCodes.filter((code): code is string => typeof code === "string") : []
-        })
-        const migrated: VotingStore = { votings: sessions, usedCodes: [...new Set(legacyCodes)] }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated))
-        return migrated
-      }
-      if (parsed && typeof parsed === "object") {
-        const candidate = parsed as { votings?: unknown; usedCodes?: unknown }
-        if (Array.isArray(candidate.votings) && candidate.votings.every(isVoting) && Array.isArray(candidate.usedCodes)) {
-          return {
-            votings: candidate.votings,
-            usedCodes: candidate.usedCodes.filter((code): code is string => typeof code === "string"),
-          }
-        }
-      }
-    }
-
-    // Migra a votação única criada por versões anteriores do site sem perder seus votos/códigos consumidos.
-    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY)
-    if (!legacyRaw) return { votings: [], usedCodes: [] }
-    const legacy: unknown = JSON.parse(legacyRaw)
-    if (!legacy || typeof legacy !== "object") return { votings: [], usedCodes: [] }
-    const candidate = legacy as LegacyState
-    const projects = Array.isArray(candidate.projects) ? candidate.projects.filter(isProject) : []
-    const usedCodes = Array.isArray(candidate.usedCodes) ? candidate.usedCodes.filter((v): v is string => typeof v === "string") : []
-    if (projects.length === 0 && usedCodes.length === 0) return { votings: [], usedCodes: [] }
-    const migrated: VotingStore = {
-      votings: [{ id: makeId(), title: "Votação anterior", createdAt: Date.now(), projects }],
-      usedCodes,
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated))
-    return migrated
+    current = localStorage.getItem(STORAGE_KEY)
+    legacy = current ? null : localStorage.getItem(LEGACY_STORAGE_KEY)
   } catch {
-    return { votings: [], usedCodes: [] }
+    return { votings: [], usedCodes: [] } // armazenamento bloqueado (ex.: modo privado restrito): nada a ler nem a apagar
   }
+  const { store, migrated, needsBackup, dropped } = parseVotingStore(current, legacy, makeId, Date.now())
+  if (needsBackup && current) {
+    try {
+      localStorage.setItem(`${BACKUP_PREFIX}${new Date().toISOString()}`, current)
+    } catch {
+      // Sem espaço para a cópia: segue sem gravar por cima agora; o dado original só é substituído na próxima ação.
+      console.warn("[votação] dados salvos com problemas e sem espaço para cópia de segurança; o original continua na chave atual até a próxima gravação.")
+      return store
+    }
+    console.warn(`[votação] dados salvos com problemas: ${dropped.votings} votação(ões) e ${dropped.projects} projeto(s) inválidos descartados${dropped.corrupt ? " (texto corrompido; códigos usados recuperados)" : ""}. Cópia do original em ${BACKUP_PREFIX}…`)
+  }
+  if (migrated || needsBackup) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+    } catch {
+      // Sem espaço: a próxima ação tenta de novo (persistStore avisa o usuário).
+    }
+  }
+  return store
 }
 
 function persistStore(store: VotingStore) {

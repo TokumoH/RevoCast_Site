@@ -308,8 +308,8 @@ Histórico real do repositório varrido uma vez (158 blocos de diff de todos os 
 - **Requisito de Node**: testes e `pre-push` exigem Node 22.22.2+ ou 24.15+ (jsdom 31). O build da Vercel não muda.
 - Paridade de hash com `scripts/vote-code.mjs`: o teste reimplementa o cálculo; se alguém mudar só o script, o teste não
   percebe. Solução futura: o script exportar `hashCode` e só executar a ação quando chamado direto.
-- Achado fora do escopo (não alterado): em `useVotings.ts`, se **um** projeto salvo falhar na validação, `readStore` descarta
-  todas as votações, e a próxima gravação sobrescreve o `localStorage` (perde votos e códigos usados). Sugerido como tarefa separada.
+- ~~Achado fora do escopo: `readStore` descartava todas as votações quando um projeto salvo era inválido~~: corrigido
+  na [VER-004](VER-004-readstore-sem-perda-de-votacoes.md).
 - Análise estática por padrões: segredo em formato desconhecido, código ofuscado, URL vinda de variável no navegador
   ou parêntese dentro de string podem passar.
 - O modo hook exige pasta limpa: arquivos novos fora do `.gitignore` bloqueiam o push até serem commitados ou ignorados.
